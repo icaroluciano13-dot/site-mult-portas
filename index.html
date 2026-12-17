@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mult Portas | Área da equipe</title>
-<link rel="stylesheet" href="styles.css?v=6">
+<link rel="stylesheet" href="styles.css?v=7">
 </head>
 <body>
 <header id="topoApp" class="topo oculto">
@@ -23,7 +23,6 @@
     <button data-modulo="atender" class="aba"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-8 8H4l2.3-2.9A8 8 0 1 1 21 12Z"/><path d="M8.5 11h7M8.5 14.5h4"/></svg>Atender</button>
     <button data-modulo="operacao" class="aba"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg>Operação</button>
     <button data-modulo="indicadores" class="aba"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19a9 9 0 1 1 16 0"/><path d="M12 15l4.5-5.5"/><circle cx="12" cy="15" r="1.4" fill="currentColor"/></svg>Indicadores</button>
-    <button data-aba="manutencao" class="aba aba-manut"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5L3 17.6V21h3.4l6.3-6.3a4 4 0 0 0 5-5.4l-2.8 2.8-2.4-.7-.7-2.4 2.9-2.7Z"/></svg>Manutenção</button>
   </nav>
 </header>
 
@@ -56,12 +55,11 @@
       </div>
       <p class="eyebrow">ACESSO DA EQUIPE</p>
       <h2 class="titulo-editorial titulo-login">Entre no seu espaço.</h2>
-      <p class="muted">Use a conta criada pela manutenção.</p>
+      <p class="muted">Use seu usuário e senha para abrir os dados da sua conta.</p>
       <label>Usuário<input id="loginUser" autocomplete="username" placeholder="Seu usuário"></label>
       <label>Senha<input id="loginPass" type="password" autocomplete="current-password" placeholder="Sua senha"></label>
       <p id="loginErro" class="erro"></p>
       <button id="btnLogin" class="primario grande">Entrar no guia →</button>
-      <button id="btnIrManutencao" class="fantasma grande">Manutenção</button>
     </div>
   </section>
 
@@ -74,84 +72,64 @@
     <div id="aba-inicio" class="painel">
       <div class="hero"><p class="eyebrow">INÍCIO · ROTINA DO DIA</p><h2 id="boasVindas">Sua rotina comercial, em um só lugar.</h2><p class="hero-sub">Da primeira conversa ao retorno, acompanhe contatos, orçamentos e próximos passos da sua carteira.</p></div>
       <div id="inicioKpis" class="kpi-faixa"></div>
+      <div class="card"><p class="eyebrow">PENDÊNCIAS DE HOJE</p><h3>Próximos passos</h3><div id="inicioPendencias"></div></div>
       <div class="grade-cartoes">
-        <div class="card"><p class="eyebrow">ACOMPANHAR</p><h3>Marketing diário</h3><p class="muted">Registre os contatos de hoje e copie a listinha pronta para a equipe.</p><button class="primario" data-ir="marketing">Abrir Marketing diário →</button></div>
-        <div class="card"><p class="eyebrow">ATENDER</p><h3>Mensagem rápida</h3><p class="muted">Textos prontos de atendimento, com o nome do cliente aplicado na hora de copiar.</p><button class="primario" data-ir="mensagens">Abrir mensagens →</button></div>
-        <div class="card"><p class="eyebrow">APRENDER</p><h3>Catálogos e treino</h3><p class="muted">Estude materiais, medidas e qualidade das esquadrias antes de orçar.</p><button class="primario" data-ir="catalogos">Começar a estudar →</button></div>
-        <div class="card"><p class="eyebrow">INDICADORES</p><h3>Gestão</h3><p class="muted">Veja os números do dia: contatos novos, interagindo, via fone e presenciais.</p><button class="primario" data-ir="gestao">Ver indicadores →</button></div>
+        <div class="card"><p class="eyebrow">OPERAÇÃO</p><h3>Meus atendimentos</h3><p class="muted" id="inicioResumoAtend"></p><button class="primario" data-ir="atendimentos">Abrir atendimentos →</button></div>
+        <div class="card"><p class="eyebrow">OPERAÇÃO</p><h3>Marketing diário</h3><p class="muted">Registre os contatos de hoje e copie a listinha pronta.</p><button class="primario" data-ir="marketing">Abrir Marketing →</button></div>
+        <div class="card"><p class="eyebrow">ATENDER</p><h3>Mensagem rápida</h3><p class="muted">Textos prontos com o nome do cliente aplicado.</p><button class="primario" data-ir="mensagens">Abrir mensagens →</button></div>
+        <div class="card"><p class="eyebrow">APRENDER</p><h3>Catálogos e treino</h3><p class="muted" id="inicioResumoAprender"></p><button class="primario" data-ir="catalogos">Continuar estudando →</button></div>
       </div>
     </div>
-
     <!-- APRENDER -->
     <div id="aba-catalogos" class="painel oculto">
       <div class="hero"><p class="eyebrow">APRENDER · BIBLIOTECA</p><h2>Catálogos</h2><p class="hero-sub">Materiais, tipos de medida e pontos de qualidade para orçar com segurança. Confirme sempre a ficha vigente do fabricante.</p></div>
-      <div class="grade-cartoes">
-        <div class="card"><p class="eyebrow">ALUMÍNIO</p><h3>Esquadrias de alumínio</h3><p class="muted">Perfis, pintura eletrostática, vedações e acessórios. Atenção ao vão acabado e ao lado de abertura.</p></div>
-        <div class="card"><p class="eyebrow">MADEIRA</p><h3>Portas de madeira</h3><p class="muted">Folha, batente e guarnição na mesma madeira. Confira requadro, espessura da parede e acabamento.</p></div>
-        <div class="card"><p class="eyebrow">AÇO E PVC</p><h3>Aço e PVC</h3><p class="muted">Resistência, vedação acústica e manutenção. Compare desempenho e garantia antes de indicar.</p></div>
-        <div class="card"><p class="eyebrow">GLOSSÁRIO</p><h3>Folha, conjunto e vão</h3><p class="muted">Folha é a parte móvel; conjunto inclui batente e guarnição; vão acabado é a medida pronta da abertura.</p></div>
-      </div>
+      <div class="filtros"><input id="buscaCatalogo" placeholder="Buscar marca ou tema..."><select id="filtroMaterial"><option value="">Todos os materiais</option><option>Madeira maciça</option><option>Alumínio</option><option>Aço</option><option>PVC</option></select></div>
+      <div id="catalogoProgresso"></div><div id="listaCatalogos"></div>
     </div>
     <div id="aba-vendedor" class="painel oculto">
       <div class="hero"><p class="eyebrow">APRENDER · POSTURA</p><h2>Ser um bom vendedor</h2><p class="hero-sub">Perguntas certas, clareza de medida e preço, e próximo passo sempre combinado.</p></div>
-      <div class="grade-cartoes">
-        <div class="card"><h3>01 · Diagnóstico</h3><p class="muted">Construção ou reforma? Qual ambiente, medida do vão e prazo da obra?</p></div>
-        <div class="card"><h3>02 · Clareza</h3><p class="muted">Preço em áudio sempre com resumo em texto: produto, medida, valor e condição.</p></div>
-        <div class="card"><h3>03 · Próximo passo</h3><p class="muted">Termine cada conversa com data e ação combinadas, sem pressionar o cliente.</p></div>
-      </div>
+      <div id="vendedorProgresso"></div><div id="listaLicoes" class="grade-cartoes"></div>
     </div>
     <div id="aba-treino" class="painel oculto">
       <div class="hero"><p class="eyebrow">APRENDER · PRÁTICA</p><h2>Treino prático</h2><p class="hero-sub">Simulações curtas para praticar a conversa antes de falar com o cliente.</p></div>
-      <div class="card"><h3>Cliente comparando orçamento</h3><p class="muted">Peça o outro orçamento e confira item por item: medida, material, batente, vidro e garantia. Sendo a mesma qualidade, veja o que dá para melhorar.</p><button class="primario" data-ir="mensagens">Ver texto pronto →</button></div>
-      <div class="card"><h3>Cliente sem medida</h3><p class="muted">Oriente a medir largura, altura e espessura da parede do vão. Sem medida, não prometa preço fechado.</p><button class="primario" data-ir="mensagens">Ver texto pronto →</button></div>
+      <div id="treinoArea"></div>
     </div>
-
     <!-- ATENDER -->
     <div id="aba-roteiro" class="painel oculto">
       <div class="hero"><p class="eyebrow">ATENDER · PASSO A PASSO</p><h2>Roteiro de venda</h2><p class="hero-sub">Do diagnóstico ao fechamento, uma etapa de cada vez.</p></div>
-      <div class="grade-cartoes">
-        <div class="card"><h3>1. Abertura</h3><p class="muted">Nome, cidade, construção ou reforma.</p></div>
-        <div class="card"><h3>2. Produto e medida</h3><p class="muted">Ambiente, material, medida do vão e lado de abertura.</p></div>
-        <div class="card"><h3>3. Orçamento</h3><p class="muted">Resumo em texto com produto, medida, valor e condição de pagamento.</p></div>
-        <div class="card"><h3>4. Fechamento</h3><p class="muted">Confirme lado de abertura, pagamento e prazo de entrega antes de reservar.</p></div>
-      </div>
+      <div id="roteiroArea"></div>
     </div>
     <div id="aba-feirao" class="painel oculto">
       <div class="hero"><p class="eyebrow">ATENDER · CAMPANHA</p><h2>Convite Feirão</h2><p class="hero-sub">Convite personalizado por perfil de cliente, sem prometer condição que não foi confirmada.</p></div>
-      <div class="card"><h3>Convite pronto</h3><p class="muted">Use a mensagem do cliente do feirão de sábado nas Mensagens rápidas e ajuste produto e condição do dia.</p><button class="primario" data-ir="mensagens">Abrir mensagens →</button></div>
+      <div id="feiraoArea"></div>
     </div>
     <div id="aba-timing" class="painel oculto">
       <div class="hero"><p class="eyebrow">ATENDER · CADÊNCIA</p><h2>Timing</h2><p class="hero-sub">Quando abordar, acompanhar e avançar sem incomodar.</p></div>
-      <div class="grade-cartoes">
-        <div class="card"><h3>Dia 1</h3><p class="muted">Retomada leve com uma dúvida útil: reforma ou construção?</p></div>
-        <div class="card"><h3>Dia 3</h3><p class="muted">Foto de um caso parecido com o do cliente.</p></div>
-        <div class="card"><h3>Dia 7</h3><p class="muted">Disponibilidade de entrega e reserva, se ainda fizer sentido.</p></div>
-        <div class="card"><h3>Encerramento</h3><p class="muted">Atendimento pausado, sem compromisso e com a porta aberta.</p></div>
-      </div>
+      <div id="timingArea"></div>
     </div>
-
     <!-- OPERAÇÃO -->
     <div id="aba-atendimentos" class="painel oculto">
       <div class="hero"><p class="eyebrow">OPERAÇÃO · CARTEIRA</p><h2>Meus atendimentos</h2><p class="hero-sub">Clientes em andamento, etapa de cada conversa e próximo passo combinado.</p></div>
-      <div class="card"><h3>Organize por etapa</h3><p class="muted">Novo contato, aguardando medida, orçamento enviado, comparando, fechamento e pós-venda. Registre a próxima ação e a data de retorno de cada cliente.</p></div>
+      <div class="filtros"><input id="buscaAtend" placeholder="Buscar cliente, cidade ou produto..."><select id="filtroEtapaAtend"></select><button id="btnNovoAtend" class="primario">Novo atendimento →</button></div>
+      <div id="listaAtendimentos"></div>
     </div>
     <div id="aba-pedidos" class="painel oculto">
       <div class="hero"><p class="eyebrow">OPERAÇÃO · ORÇAMENTOS</p><h2>Pedidos de orçamento</h2><p class="hero-sub">Orçamentos enviados, validade e retorno de fábrica das peças personalizadas.</p></div>
-      <div class="card"><h3>Antes de enviar</h3><p class="muted">Confira medida, lado de abertura, material, cor, batente, vidro, condição de pagamento e validade do orçamento.</p></div>
+      <div class="filtros"><input id="buscaPedido" placeholder="Buscar cliente ou item..."><select id="filtroStatusPedido"></select><button id="btnNovoPedido" class="primario">Novo pedido →</button></div>
+      <div id="listaPedidos"></div>
     </div>
     <div id="aba-requisicao" class="painel oculto">
       <div class="hero"><p class="eyebrow">OPERAÇÃO · FÁBRICA</p><h2>Requisição fábrica</h2><p class="hero-sub">Peça personalizada ou fora do padrão: confirme com a fábrica antes de prometer preço e prazo.</p></div>
-      <div class="card"><h3>Dados da requisição</h3><p class="muted">Produto, largura, altura, material, cor, vidro, lado de abertura e cidade de entrega. Aguarde a confirmação da fábrica para fechar valor e prazo com o cliente.</p></div>
+      <div id="requisicaoArea"></div>
     </div>
-
     <!-- INDICADORES -->
     <div id="aba-gestao" class="painel oculto">
       <div class="hero"><p class="eyebrow">INDICADORES · GESTÃO</p><h2>Gestão</h2><p class="hero-sub">Números reais do seu Marketing diário, atualizados conforme você registra.</p></div>
       <div id="gestaoKpis" class="kpi-faixa"></div>
-      <div class="card"><h3>Conversão do dia</h3><div id="gestaoConversao"></div></div>
+      <div class="card"><h3>Conversão e carteira</h3><div id="gestaoConversao"></div></div>
+      <div class="card"><h3>Rotina diária</h3><div id="gestaoRotina"></div></div>
       <div class="card"><h3>Histórico recente</h3><div id="gestaoHistorico"></div></div>
     </div>
-
     <!-- MARKETING -->
     <div id="aba-marketing" class="painel">
       <div class="hero"><p class="eyebrow">ACOMPANHAR · ROTINA DO DIA</p><div class="linha-titulo"><h2>Marketing diário</h2><span id="dataHoje" class="chip-data"></span></div><p class="hero-sub">Registre os contatos e resultados de hoje e copie a listinha pronta para a equipe.</p></div>
@@ -235,17 +213,8 @@
 
     <!-- MANUTENÇÃO -->
     <div id="aba-manutencao" class="painel oculto">
-      <div id="manutLogin" class="card login-card">
-        <p class="eyebrow">ACESSO RESTRITO</p>
-        <h2>Manutenção</h2>
-        <p class="muted">Acesso restrito. Informe as credenciais de manutenção.</p>
-        <label>Usuário<input id="manutUser" autocomplete="off"></label>
-        <label>Senha<input id="manutPass" type="password" autocomplete="off"></label>
-        <p id="manutErro" class="erro"></p>
-        <button id="btnManutEntrar" class="primario grande">Entrar na manutenção →</button>
-      </div>
-      <div id="manutPainel" class="oculto">
-        <div class="hero"><p class="eyebrow">MANUTENÇÃO · EQUIPE</p><div class="linha-titulo"><h2>Controle de contas</h2><button id="btnManutSair" class="fantasma">Sair da manutenção</button></div><p class="hero-sub">Contas da equipe neste navegador: criar, entrar, trocar senha, ativar ou excluir.</p></div>
+      <div id="manutPainel">
+        <div class="hero"><p class="eyebrow">MANUTENÇÃO · EQUIPE</p><div class="linha-titulo"><h2>Controle de contas</h2><button id="btnManutSair" class="fantasma">Sair e voltar ao login</button></div><p class="hero-sub">Contas da equipe neste navegador: criar, entrar, trocar senha, ativar ou excluir.</p></div>
         <div class="card">
           <h3>Criar conta</h3>
           <div class="filtros">
@@ -266,8 +235,8 @@
 
 <div id="modal" class="modal oculto"><div class="modal-caixa" id="modalCaixa"></div></div>
 <div id="toast" class="toast oculto"></div>
-<script src="config.js?v=6"></script>
-<script src="supabase-layer.js?v=6"></script>
-<script src="app.js?v=6"></script>
+<script src="config.js?v=7"></script>
+<script src="supabase-layer.js?v=7"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>
