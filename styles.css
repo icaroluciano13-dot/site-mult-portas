@@ -270,3 +270,24 @@ html[data-tema="escuro"] .controle-contador.total{background:#1C3B33;border-colo
   .controle-contador button{width:40px}
   .controle-contador .valor{min-width:44px}
 }
+
+/* ---------- módulos funcionais ---------- */
+.barra{height:10px;background:var(--surface2);border:1px solid var(--border);border-radius:99px;overflow:hidden;margin:10px 0}
+.barra span{display:block;height:100%;background:var(--accent);border-radius:99px;transition:width .3s}
+.progresso-card{margin:0 0 14px}
+.ficha{display:flex;justify-content:space-between;gap:14px;align-items:flex-start;padding:13px 0;border-top:1px solid var(--border)}
+.ficha p{margin:4px 0 0}
+.ficha button{flex:none}
+.check{display:flex;gap:10px;align-items:flex-start;text-transform:none;letter-spacing:normal;font-size:.98em;font-weight:500;color:var(--corpo);margin:10px 0;cursor:pointer}
+.check input{width:auto;margin-top:4px;accent-color:var(--accent)}
+.check.atrasado{color:var(--danger)}
+.opcoes-treino{display:grid;gap:10px;margin:14px 0}
+.opcoes-treino button{text-align:left;padding:14px 16px}
+.opcoes-treino button.certa{border-color:#2E7D5B;background:#E4F2E4;color:#174E42;font-weight:700}
+.opcoes-treino button.errada{border-color:var(--danger);background:#F9E8E8;color:var(--danger)}
+.feedback{background:var(--salvia);border:1px solid var(--border);border-radius:12px;padding:13px 16px}
+html[data-tema="escuro"] .feedback{background:#1C3B33}
+.item-carteira{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;align-items:flex-start}
+.tag.alerta{background:#FFF3D6;border-color:#E5C878;color:#7A5510}
+.vazio{text-align:center;padding:28px}
+@media(max-width:640px){.ficha{flex-direction:column}}
