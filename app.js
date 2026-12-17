@@ -28,13 +28,23 @@ const MENSAGENS_PADRAO = [
   ["Pedir indicação/avaliação","Pós-venda","Que bom que gostou, [nome]! Se puder me indicar para alguém que esteja construindo ou reformando, fico muito agradecido. E qualquer outra peça que precisar, é só chamar."]
 ].map(([titulo, categoria, texto], i) => ({ id: "padrao-" + i, titulo, categoria, texto, favorito: false }));
 
+const DIA_PADRAO = { interagindo:0, naoInteragindo:0, viaFone:0, presencialNovo:0,
+  presencialCliente:0, orcamentos:0, vendas:0, followups:0 };
+// Ordem da lista do Marketing diário, igual ao guia atual.
+// O total é soma automática de interagindo + não interagindo.
 const CONTADORES = [
-  ["interagindo", "Contatos novos interagindo"],
-  ["naoInteragindo", "Contatos novos não interagindo"],
-  ["orcamentos", "Orçamentos enviados"],
-  ["vendas", "Vendas fechadas"],
-  ["followups", "Follow-ups"]
+  { campo: "total", rotulo: "Contatos novos total", descricao: "Clientes novos que entraram na plataforma hoje.", total: true },
+  { campo: "interagindo", rotulo: "Contatos interagindo", descricao: "Clientes que estão respondendo à conversa." },
+  { campo: "naoInteragindo", rotulo: "Contatos não interagindo", descricao: "Clientes que ainda não responderam." },
+  { campo: "viaFone", rotulo: "Contatos via fone", descricao: "Atendimentos realizados por telefone." },
+  { campo: "presencialNovo", rotulo: "Atendimentos presenciais novos", descricao: "Novos clientes atendidos pessoalmente." },
+  { campo: "presencialCliente", rotulo: "Atendimentos presenciais já cliente", descricao: "Clientes da casa atendidos pessoalmente." },
+  { campo: "orcamentos", rotulo: "Orçamentos enviados", descricao: "Orçamentos que saíram hoje para o cliente." },
+  { campo: "vendas", rotulo: "Vendas fechadas", descricao: "Pedidos fechados e confirmados hoje." },
+  { campo: "followups", rotulo: "Follow-ups", descricao: "Retomadas feitas com clientes em andamento." }
 ];
+function normalizarDia(v) { return { ...DIA_PADRAO, ...(v || {}) }; }
+function totalContatos(dia) { return (dia.interagindo || 0) + (dia.naoInteragindo || 0); }
 
 let sessao = null; // {user, impersonando:boolean}
 let manutLogado = false;
@@ -79,6 +89,8 @@ function migrarAparencia(a) {
 function dadosConta() {
   const d = lerJSON(dadosKey(sessao.user), null);
   if (d) {
+    d.marketing = d.marketing || {};
+    Object.keys(d.marketing).forEach(data => { d.marketing[data] = normalizarDia(d.marketing[data]); });
     const migrada = migrarAparencia(d.aparencia);
     if (JSON.stringify(migrada) !== JSON.stringify(d.aparencia)) { d.aparencia = migrada; salvarDados(d); }
     else d.aparencia = migrada;
@@ -126,10 +138,13 @@ function renderAparencia() {
   marcar("opcoesDensidade", "densidade", a.densidade);
   $("raio").value = a.raio;
 }
-function salvarDados(d) { gravarJSON(dadosKey(sessao.user), d); }
+function salvarDados(d) {
+  gravarJSON(dadosKey(sessao.user), d);
+  if (window.MPBackend && MPBackend.configurado) MPBackend.sincronizar(d);
+}
 function diaAtual(d) {
   const h = hoje();
-  if (!d.marketing[h]) d.marketing[h] = { interagindo:0, naoInteragindo:0, orcamentos:0, vendas:0, followups:0 };
+  d.marketing[h] = normalizarDia(d.marketing[h]);
   return d.marketing[h];
 }
 
@@ -194,7 +209,7 @@ function trocarAba(nome) {
 function kpisDoDia() {
   if (!sessao || !sessao.user) return null;
   const d = dadosConta(); const dia = diaAtual(d);
-  return { dia, total: dia.interagindo + dia.naoInteragindo };
+  return { dia, total: totalContatos(dia) };
 }
 function renderInicio() {
   const k = kpisDoDia(); if (!k) return;
@@ -220,14 +235,54 @@ function renderGestao() {
   const dias = Object.keys(d.marketing).sort().reverse().slice(0, 7);
   $("gestaoHistorico").innerHTML = dias.length ? dias.map(data => {
     const v = d.marketing[data];
-    return `<div class="hist-item"><strong>${fmtData(data)}</strong><span class="muted">Novos: ${v.interagindo + v.naoInteragindo} · Orçamentos: ${v.orcamentos} · Vendas: ${v.vendas} · Follow-ups: ${v.followups}</span></div>`;
+    const n = normalizarDia(v);
+    return `<div class="hist-item"><strong>${fmtData(data)}</strong><span class="muted">Novos: ${totalContatos(n)} · Fone: ${n.viaFone} · Presencial: ${n.presencialNovo + n.presencialCliente} · Orçamentos: ${n.orcamentos} · Vendas: ${n.vendas} · Follow-ups: ${n.followups}</span></div>`;
   }).join("") : `<p class="muted">Sem registros ainda.</p>`;
+}
+
+function dadosContaSemSessao(user) {
+  const d = lerJSON(dadosKey(user), null);
+  if (d) {
+    d.marketing = d.marketing || {};
+    Object.keys(d.marketing).forEach(data => { d.marketing[data] = normalizarDia(d.marketing[data]); });
+    d.aparencia = migrarAparencia(d.aparencia);
+    return d;
+  }
+  return { marketing: {}, mensagens: JSON.parse(JSON.stringify(MENSAGENS_PADRAO)), aparencia: { ...APARENCIA_PADRAO } };
 }
 
 /* ---------- login ---------- */
 $("btnLogin").onclick = async () => {
   const user = $("loginUser").value.trim().toLowerCase();
   const pass = $("loginPass").value;
+  if (window.MPBackend && MPBackend.configurado) {
+    try {
+      const perfil = await MPBackend.entrar(user, pass);
+      // Conta espelho local: mantém a interface e o cache funcionando.
+      const lista = contas();
+      const existente = lista.find(x => x.user === user);
+      if (existente) { existente.nome = perfil.nome; existente.ativa = perfil.active; }
+      else lista.push({ nome: perfil.nome, user, senhaHash: await hash(pass), ativa: perfil.active, criadaEm: hoje(), supabaseId: perfil.id });
+      salvarContas(lista);
+      const remoto = await MPBackend.carregarDados().catch(() => null);
+      if (remoto) {
+        const d = dadosContaSemSessao(user);
+        if (Object.keys(remoto.marketing).length) d.marketing = remoto.marketing;
+        if (remoto.mensagens.length) d.mensagens = remoto.mensagens;
+        if (remoto.aparencia) d.aparencia = migrarAparencia(remoto.aparencia);
+        gravarJSON(dadosKey(user), d);
+      }
+      $("loginErro").textContent = ""; $("loginPass").value = "";
+      sessao = { user, impersonando: false };
+      gravarJSON(CHAVE_SESSAO, sessao);
+      mostrarApp(); trocarAba("inicio");
+    } catch (e) {
+      $("loginErro").textContent = e && /desativada/i.test(e.message || "")
+        ? "Conta desativada. Fale com a manutenção."
+        : "Usuário ou senha incorretos.";
+    }
+    return;
+  }
   const c = contas().find(x => x.user === user);
   if (!c || c.senhaHash !== await hash(pass)) { $("loginErro").textContent = "Usuário ou senha incorretos."; return; }
   if (!c.ativa) { $("loginErro").textContent = "Conta desativada. Fale com a manutenção."; return; }
@@ -237,7 +292,10 @@ $("btnLogin").onclick = async () => {
   mostrarApp(); trocarAba("inicio");
 };
 $("loginPass").addEventListener("keydown", e => { if (e.key === "Enter") $("btnLogin").click(); });
-$("btnSair").onclick = mostrarLogin;
+$("btnSair").onclick = () => {
+  if (window.MPBackend && MPBackend.configurado) MPBackend.sair();
+  mostrarLogin();
+};
 $("btnPerfil").onclick = () => {
   if (!sessao || !sessao.user) { toast("Entre com uma conta primeiro."); return; }
   trocarAba("aparencia");
@@ -265,18 +323,20 @@ function renderMarketing() {
   if (!sessao || !sessao.user) return;
   const d = dadosConta(); const dia = diaAtual(d); salvarDados(d);
   $("dataHoje").textContent = fmtData(hoje());
-  const total = dia.interagindo + dia.naoInteragindo;
-  $("kpiFaixa").innerHTML = [
-    ["Contatos novos", total], ["Orçamentos", dia.orcamentos],
-    ["Vendas fechadas", dia.vendas], ["Follow-ups", dia.followups]
-  ].map(([rotulo, valor]) => `<div class="kpi"><strong>${valor}</strong><span>${rotulo}</span></div>`).join("");
-  let html = "";
-  for (const [campo, rotulo] of CONTADORES) {
-    html += `<div class="contador"><div class="rotulo">${rotulo}</div><div class="numero">${dia[campo]}</div>
-      <div class="botoes"><button data-campo="${campo}" data-delta="-1">−</button><button data-campo="${campo}" data-delta="1">+</button></div></div>`;
-    if (campo === "naoInteragindo") html += `<div class="contador total"><div class="rotulo">Contatos novos total</div><div class="numero">${total}</div><div class="muted" style="font-size:12px">soma automática</div></div>`;
-  }
-  $("contadores").innerHTML = html;
+  const total = totalContatos(dia);
+  $("contadores").innerHTML = CONTADORES.map((c, i) => {
+    const valor = c.total ? total : dia[c.campo];
+    const botoes = c.total
+      ? `<button disabled aria-label="Total automático">−</button><span class="valor">${valor}</span><button class="mais" disabled aria-label="Total automático">+</button>`
+      : `<button data-campo="${c.campo}" data-delta="-1" aria-label="Diminuir ${esc(c.rotulo)}">−</button><span class="valor">${valor}</span><button class="mais" data-campo="${c.campo}" data-delta="1" aria-label="Aumentar ${esc(c.rotulo)}">+</button>`;
+    return `<div class="linha-contador">
+      <div class="linha-contador-texto">
+        <span class="linha-contador-numero">${String(i + 1).padStart(2, "0")}</span>
+        <div><strong>${esc(c.rotulo)}</strong><span>${esc(c.descricao)}${c.total ? " Soma automática." : ""}</span></div>
+      </div>
+      <div class="controle-contador ${c.total ? "total" : ""}">${botoes}</div>
+    </div>`;
+  }).join("");
   $("contadores").querySelectorAll("button[data-campo]").forEach(b => b.onclick = () => {
     const dd = dadosConta(); const hj = diaAtual(dd);
     hj[b.dataset.campo] = Math.max(0, hj[b.dataset.campo] + Number(b.dataset.delta));
@@ -285,23 +345,26 @@ function renderMarketing() {
   const c = contaAtual();
   $("listinha").textContent =
 `Vendedor: ${c ? c.nome.toUpperCase() : ""}
-Data: ${fmtData(hoje())}
-Contatos novos interagindo: ${dia.interagindo}
-Contatos novos não interagindo: ${dia.naoInteragindo}
+PLATAFORMA
 Contatos novos total: ${total}
+Contatos interagindo: ${dia.interagindo}
+Contatos não interagindo: ${dia.naoInteragindo}
+Contatos via fone: ${dia.viaFone}
+Atendimentos presenciais novos: ${dia.presencialNovo}
+Atendimentos presenciais já cliente: ${dia.presencialCliente}
 Orçamentos enviados: ${dia.orcamentos}
 Vendas fechadas: ${dia.vendas}
 Follow-ups: ${dia.followups}`;
   const dias = Object.keys(d.marketing).sort().reverse();
   $("historico").innerHTML = dias.length ? dias.map(data => {
-    const v = d.marketing[data];
-    return `<div class="hist-item"><strong>${fmtData(data)}</strong><span class="muted">Novos: ${v.interagindo + v.naoInteragindo} (interagindo ${v.interagindo} / não ${v.naoInteragindo}) · Orçamentos: ${v.orcamentos} · Vendas: ${v.vendas} · Follow-ups: ${v.followups}</span></div>`;
+    const v = normalizarDia(d.marketing[data]);
+    return `<div class="hist-item"><strong>${fmtData(data)}</strong><span class="muted">Novos: ${totalContatos(v)} (interagindo ${v.interagindo} / não ${v.naoInteragindo}) · Fone: ${v.viaFone} · Presencial novo: ${v.presencialNovo} · Presencial já cliente: ${v.presencialCliente} · Orçamentos: ${v.orcamentos} · Vendas: ${v.vendas} · Follow-ups: ${v.followups}</span></div>`;
   }).join("") : `<p class="muted">Sem registros ainda.</p>`;
 }
 $("btnCopiarListinha").onclick = () => copiar($("listinha").textContent);
 $("btnZerar").onclick = () => {
   if (!confirm("Zerar os contadores de hoje?")) return;
-  const d = dadosConta(); d.marketing[hoje()] = { interagindo:0, naoInteragindo:0, orcamentos:0, vendas:0, followups:0 };
+  const d = dadosConta(); d.marketing[hoje()] = { ...DIA_PADRAO };
   salvarDados(d); renderMarketing(); toast("Dia zerado.");
 };
 
@@ -403,7 +466,17 @@ $("btnCriarConta").onclick = async () => {
   if (user === "admin") { $("criarErro").textContent = "Usuário admin é reservado para a manutenção."; return; }
   const lista = contas();
   if (lista.some(c => c.user === user)) { $("criarErro").textContent = "Já existe uma conta com esse usuário."; return; }
-  lista.push({ nome, user, senhaHash: await hash(pass), ativa: true, criadaEm: hoje() });
+  let supabaseId = null;
+  if (window.MPBackend && MPBackend.configurado) {
+    try {
+      const criado = await MPBackend.criarConta({ nome, username: user, password: pass });
+      supabaseId = criado && criado.id;
+    } catch (e) {
+      $("criarErro").textContent = "Não consegui criar no Supabase: " + (e.message || e);
+      return;
+    }
+  }
+  lista.push({ nome, user, senhaHash: await hash(pass), ativa: true, criadaEm: hoje(), supabaseId });
   salvarContas(lista);
   $("novaContaNome").value = $("novaContaUser").value = $("novaContaPass").value = "";
   $("criarErro").textContent = ""; renderManutencao(); toast("Conta criada.");
