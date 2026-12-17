@@ -160,6 +160,8 @@ function mostrarApp() {
   const c = contaAtual();
   $("usuarioTopo").textContent = c ? c.nome : "Manutenção";
   $("avatarTopo").textContent = (c ? c.nome : "M").trim().charAt(0).toUpperCase() || "M";
+  document.querySelectorAll(".aba[data-modulo]").forEach(b => b.style.display = (!c && sessao.soManutencao) ? "none" : "");
+  $("btnPerfil").style.display = c ? "" : "none";
   const aviso = $("avisoImpersonando");
   if (sessao.impersonando && c) {
     aviso.classList.remove("oculto");
@@ -202,6 +204,7 @@ function trocarAba(nome) {
       `<button class="subaba ${a === nome ? "ativa" : ""}" data-sub="${a}">${rotulo}</button>`).join("");
     sub.querySelectorAll("button[data-sub]").forEach(b => b.onclick = () => trocarAba(b.dataset.sub));
   } else { sub.classList.add("oculto"); sub.innerHTML = ""; }
+  if (nome === "manutencao" && !manutLogado) { mostrarLogin(); return; }
   if (nome === "manutencao") renderManutencao();
   if (nome === "aparencia") renderAparencia();
   if (nome === "inicio") renderInicio();
@@ -257,6 +260,14 @@ function dadosContaSemSessao(user) {
 $("btnLogin").onclick = async () => {
   const user = $("loginUser").value.trim().toLowerCase();
   const pass = $("loginPass").value;
+  if (user === "admin" && await hash(pass) === await hash("admin")) {
+    $("loginErro").textContent = ""; $("loginPass").value = ""; $("loginUser").value = "";
+    manutLogado = true; sessionStorage.setItem(CHAVE_MANUT, "1");
+    sessao = { user: null, impersonando: false, soManutencao: true };
+    gravarJSON(CHAVE_SESSAO, sessao);
+    mostrarApp(); trocarAba("manutencao"); renderManutencao();
+    return;
+  }
   if (window.MPBackend && MPBackend.configurado) {
     try {
       const perfil = await MPBackend.entrar(user, pass);
@@ -272,6 +283,7 @@ $("btnLogin").onclick = async () => {
         if (Object.keys(remoto.marketing).length) d.marketing = remoto.marketing;
         if (remoto.mensagens.length) d.mensagens = remoto.mensagens;
         if (remoto.aparencia) d.aparencia = migrarAparencia(remoto.aparencia);
+        if (remoto.estado) Object.assign(d, remoto.estado);
         gravarJSON(dadosKey(user), d);
       }
       $("loginErro").textContent = ""; $("loginPass").value = "";
@@ -296,22 +308,12 @@ $("btnLogin").onclick = async () => {
 $("loginPass").addEventListener("keydown", e => { if (e.key === "Enter") $("btnLogin").click(); });
 $("btnSair").onclick = () => {
   if (window.MPBackend && MPBackend.configurado) MPBackend.sair();
+  manutLogado = false; sessionStorage.removeItem(CHAVE_MANUT);
   mostrarLogin();
 };
 $("btnPerfil").onclick = () => {
   if (!sessao || !sessao.user) { toast("Entre com uma conta primeiro."); return; }
   trocarAba("aparencia");
-};
-$("btnIrManutencao").onclick = () => {
-  // abre o app só na manutenção, sem conta de vendedor
-  sessao = { user: null, impersonando: false, soManutencao: true };
-  $("telaLogin").classList.add("oculto");
-  $("telaApp").classList.remove("oculto");
-  $("topoApp").classList.remove("oculto");
-  $("topoApp").style.display = "block";
-  $("usuarioTopo").textContent = "Manutenção";
-  $("avatarTopo").textContent = "M";
-  trocarAba("manutencao"); renderManutencao();
 };
 document.querySelectorAll(".aba[data-aba]").forEach(b => b.onclick = () => trocarAba(b.dataset.aba));
 document.querySelectorAll(".aba[data-modulo]").forEach(b => b.onclick = () => {
@@ -429,20 +431,11 @@ $("filtroCategoria").addEventListener("change", renderMensagens);
 $("modal").addEventListener("click", e => { if (e.target === $("modal")) $("modal").classList.add("oculto"); });
 
 /* ---------- manutenção ---------- */
-$("btnManutEntrar").onclick = async () => {
-  const ok = $("manutUser").value.trim().toLowerCase() === "admin" && await hash($("manutPass").value) === await hash("admin");
-  if (!ok) { $("manutErro").textContent = "Credenciais de manutenção incorretas."; return; }
-  $("manutErro").textContent = ""; $("manutPass").value = "";
-  manutLogado = true; sessionStorage.setItem(CHAVE_MANUT, "1");
-  renderManutencao();
-};
-$("manutPass").addEventListener("keydown", e => { if (e.key === "Enter") $("btnManutEntrar").click(); });
-$("btnManutSair").onclick = () => { manutLogado = false; sessionStorage.removeItem(CHAVE_MANUT); renderManutencao(); };
+$("btnManutSair").onclick = () => { manutLogado = false; sessionStorage.removeItem(CHAVE_MANUT); mostrarLogin(); };
 
 function renderManutencao() {
-  $("manutLogin").classList.toggle("oculto", manutLogado);
-  $("manutPainel").classList.toggle("oculto", !manutLogado);
-  if (!manutLogado) return;
+  if (!manutLogado) { trocarAba(sessao && sessao.user ? "inicio" : "manutencao"); if (!(sessao && sessao.user)) mostrarLogin(); return; }
+  $("manutPainel").classList.remove("oculto");
   const lista = contas();
   $("listaContas").innerHTML = lista.length ? lista.map(c => `
     <div class="conta">
@@ -521,10 +514,562 @@ $("opcoesDensidade").querySelectorAll("button").forEach(b => b.onclick = () =>
 $("raio").addEventListener("input", e => salvarAparencia({ ...aparenciaAtual(), raio: Number(e.target.value) }));
 $("btnAparenciaPadrao").onclick = () => { salvarAparencia({ ...APARENCIA_PADRAO }); toast("Aparência padrão restaurada."); };
 
+
+/* ---------- módulos funcionais ---------- */
+function garantirDados(d) {
+  d.atendimentos = d.atendimentos || [];
+  d.pedidos = d.pedidos || [];
+  d.requisicoes = d.requisicoes || [];
+  d.roteiros = d.roteiros || [];
+  d.convites = d.convites || [];
+  d.timings = d.timings || [];
+  d.catalogoLidos = d.catalogoLidos || {};
+  d.vendedorCheck = d.vendedorCheck || {};
+  d.treino = d.treino || { melhor: 0, ultima: null, tentativas: 0 };
+  d.rotina = d.rotina || {};
+  return d;
+}
+const _dadosContaOrig = dadosConta;
+dadosConta = function () { return garantirDados(_dadosContaOrig()); };
+function uid(p) { return p + "-" + Date.now() + "-" + Math.floor(Math.random() * 9999); }
+function somarDias(iso, n) { const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); }
+function diasAte(iso) { if (!iso) return null; return Math.round((new Date(iso + "T12:00:00") - new Date(hoje() + "T12:00:00")) / 864e5); }
+function brl(v) { return Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }); }
+function progressoHTML(feitos, total, rotulo) {
+  const pct = total ? Math.round(feitos / total * 100) : 0;
+  return `<div class="card progresso-card"><div class="linha-titulo"><strong>${esc(rotulo)}</strong><span class="tag">${feitos}/${total} · ${pct}%</span></div><div class="barra"><span style="width:${pct}%"></span></div></div>`;
+}
+function vazio(msg, botao) { return `<div class="card vazio"><p class="muted">${esc(msg)}</p>${botao || ""}</div>`; }
+
+/* Catálogos */
+const CATALOGOS = [
+  { marca: "Casmavi", material: "Madeira maciça", resumo: "Portas e esquadrias em madeira maciça.", fichas: [
+    ["Folha, batente e guarnição", "Confira se folha, batente e guarnição são da mesma madeira e acabamento. Anote requadro e espessura da parede antes de orçar."],
+    ["Medida do vão", "Meça largura, altura e espessura da parede em dois pontos. Vão fora de esquadro pede conferência antes do pedido."],
+    ["Acabamento e verniz", "Pergunte se o cliente quer peça crua, selada ou envernizada e quem fará o acabamento. Não prometa prazo de verniz sem confirmar."]] },
+  { marca: "Aluan", material: "Alumínio", resumo: "Esquadrias de alumínio para portas e janelas.", fichas: [
+    ["Perfil e pintura", "Confirme linha do perfil, cor e pintura eletrostática. Garantia informada: 5 anos para pintura e perfis."],
+    ["Vidro e vedação", "Defina tipo de vidro, borrachas e escovas. Vedações têm garantia informada de 1 ano."],
+    ["Acessórios", "Fechadura, roldanas, braços articulados e fechos: confira o modelo e a garantia informada de 1 ano."]] },
+  { marca: "Brasil Esquadrias", material: "Alumínio", resumo: "Linhas em alumínio e aço.", fichas: [
+    ["Alumínio ou aço", "Compare peso, manutenção, vedação e uso do ambiente antes de indicar o material."],
+    ["Medida padrão x personalizada", "Peça fora do padrão depende de confirmação da fábrica de produção, preço e prazo."],
+    ["Lado de abertura", "Confirme esquerda ou direita olhando pelo lado das dobradiças, e registre no pedido."]] },
+  { marca: "Metalume", material: "Aço", resumo: "Esquadrias em aço cru.", fichas: [
+    ["Aço cru e pintura", "Peça crua exige pintura/fundo adequado. Alinhe com o cliente quem pinta e o prazo disso."],
+    ["Grade e segurança", "Em venezianas e vitrôs com grade, confirme modelo da grade e sentido de abertura."],
+    ["Conferência de vão", "Aço não aceita ajuste fácil em obra: medida errada vira retrabalho. Confira duas vezes."]] },
+  { marca: "Ullian", material: "Alumínio", resumo: "Linhas em alumínio e aço.", fichas: [
+    ["Janelas de correr", "Confira número de folhas, trilho, roldanas e vedação entre folhas."],
+    ["Maxim-ar e veneziana", "Braços articulados e fechos precisam de espaço livre de abertura. Meça o vão completo."],
+    ["Entrega e instalação", "A loja não faz instalação: oriente o cliente a contratar profissional e confirme a entrega por cidade."]] }
+];
+function renderCatalogos() {
+  if (!sessao || !sessao.user) return;
+  const d = dadosConta();
+  const busca = ($("buscaCatalogo").value || "").toLowerCase();
+  const mat = $("filtroMaterial").value;
+  const todas = CATALOGOS.flatMap(c => c.fichas.map((f, i) => c.marca + "-" + i));
+  const lidos = todas.filter(id => d.catalogoLidos[id]).length;
+  $("catalogoProgresso").innerHTML = progressoHTML(lidos, todas.length, "Seu progresso de estudo");
+  const lista = CATALOGOS.filter(c =>
+    (!mat || c.material === mat || (mat === "Aço" && /aço/i.test(c.resumo)) || (mat === "PVC" && /pvc/i.test(c.resumo))) &&
+    (!busca || (c.marca + c.material + c.resumo + c.fichas.flat().join(" ")).toLowerCase().includes(busca)));
+  $("listaCatalogos").innerHTML = lista.length ? lista.map(c => `
+    <div class="card"><p class="eyebrow">${esc(c.material).toUpperCase()}</p><h3>${esc(c.marca)}</h3><p class="muted">${esc(c.resumo)}</p>
+    ${c.fichas.map((f, i) => { const id = c.marca + "-" + i; return `
+      <div class="ficha"><div><strong>${esc(f[0])}</strong><p class="muted">${esc(f[1])}</p></div>
+      <button data-lido="${esc(id)}" class="${d.catalogoLidos[id] ? "primario" : ""}">${d.catalogoLidos[id] ? "✓ Lido" : "Marcar lido"}</button></div>`; }).join("")}
+    </div>`).join("") : vazio("Nenhuma marca encontrada nessa busca.");
+  $("listaCatalogos").querySelectorAll("button[data-lido]").forEach(b => b.onclick = () => {
+    const dd = dadosConta(); dd.catalogoLidos[b.dataset.lido] = !dd.catalogoLidos[b.dataset.lido];
+    salvarDados(dd); renderCatalogos();
+  });
+}
+
+/* Ser um bom vendedor */
+const LICOES = [
+  ["Diagnóstico antes do preço", "Nome, cidade, construção ou reforma, ambiente e prazo da obra antes de falar valor.", ["Perguntei cidade e tipo de obra", "Confirmei ambiente e medida", "Anotei o prazo do cliente"]],
+  ["Preço com resumo em texto", "Áudio de preço sempre fecha com resumo escrito: produto, medida, valor e condição.", ["Mandei o resumo em texto", "Incluí medida e material", "Deixei as duas condições de pagamento"]],
+  ["Medida sem chute", "Sem largura, altura e espessura da parede, não prometa preço fechado.", ["Pedi as três medidas", "Confirmei lado de abertura", "Registrei no atendimento"]],
+  ["Objeção de preço", "Compare item por item com o concorrente: medida, material, batente, vidro e garantia.", ["Pedi o outro orçamento", "Comparei item por item", "Mostrei a diferença de qualidade"]],
+  ["Próximo passo combinado", "Toda conversa termina com data e ação combinadas, sem pressionar.", ["Combinei data de retorno", "Registrei a próxima ação", "Deixei a porta aberta no encerramento"]],
+  ["Pós-venda e indicação", "Depois da entrega, confirme se chegou tudo e peça indicação com leveza.", ["Confirmei a entrega", "Perguntei da instalação", "Pedi indicação"]]
+];
+function renderVendedor() {
+  if (!sessao || !sessao.user) return;
+  const d = dadosConta();
+  const total = LICOES.reduce((n, l) => n + l[2].length, 0);
+  const feitos = Object.values(d.vendedorCheck).filter(Boolean).length;
+  $("vendedorProgresso").innerHTML = progressoHTML(feitos, total, "Prática marcada");
+  $("listaLicoes").innerHTML = LICOES.map((l, i) => `
+    <div class="card"><h3>0${i + 1} · ${esc(l[0])}</h3><p class="muted">${esc(l[1])}</p>
+    ${l[2].map((item, j) => { const id = i + "-" + j; return `
+      <label class="check"><input type="checkbox" data-check="${id}" ${d.vendedorCheck[id] ? "checked" : ""}> ${esc(item)}</label>`; }).join("")}
+    </div>`).join("");
+  $("listaLicoes").querySelectorAll("input[data-check]").forEach(c => c.onchange = () => {
+    const dd = dadosConta(); dd.vendedorCheck[c.dataset.check] = c.checked;
+    salvarDados(dd); renderVendedor();
+  });
+}
+
+/* Treino prático */
+const TREINO = [
+  { c: "Cliente: achei mais barato no concorrente.", op: ["Baixo o preço na hora sem conferir", "Peço o orçamento e comparo item por item", "Digo que o concorrente é ruim"], certa: 1, fb: "Comparar item por item mostra diferença de medida, material, batente e garantia sem queimar margem." },
+  { c: "Cliente quer preço fechado mas não tem a medida do vão.", op: ["Passo um valor aproximado como fechado", "Oriento medir largura, altura e espessura e só então fecho", "Peço para ele chutar a medida"], certa: 1, fb: "Sem medida, preço fechado vira problema na entrega. Oriente a medição primeiro." },
+  { c: "Cliente pediu maxim-ar 70x40, medida fora do padrão.", op: ["Confirmo com a fábrica se produz, preço e prazo", "Vendo como padrão 60x60 sem avisar", "Digo que não fazemos e encerro"], certa: 0, fb: "Fora do padrão depende da fábrica. Ofereça também a medida padrão mais próxima para comparar." },
+  { c: "Cliente fechou, mas não confirmou o lado de abertura.", op: ["Reserva assim mesmo", "Confirma lado e pagamento antes de reservar", "Manda a porta e troca depois"], certa: 1, fb: "Lado de abertura errado é troca e atraso. Confirme antes de reservar." },
+  { c: "Cliente sumiu há 3 dias depois do orçamento.", op: ["Mando foto de um caso parecido e retomo leve", "Mando cinco mensagens seguidas", "Encerro dizendo que vou fechar o atendimento"], certa: 0, fb: "Retomada leve com algo útil reabre a conversa sem pressionar." },
+  { c: "Cliente pergunta quem instala a porta.", op: ["Prometo instalação da loja", "Explico que a loja não instala e oriento contratar profissional", "Ignoro a pergunta"], certa: 1, fb: "Clareza evita frustração: a loja não faz instalação." }
+];
+let treinoAtual = null;
+function renderTreino() {
+  if (!sessao || !sessao.user) return;
+  const d = dadosConta();
+  if (!treinoAtual) {
+    $("treinoArea").innerHTML = `<div class="card"><h3>Simulação de conversa</h3>
+      <p class="muted">${TREINO.length} situações reais de atendimento, com feedback na hora.</p>
+      <p>${d.treino.tentativas ? `Melhor placar: <strong>${d.treino.melhor}/${TREINO.length}</strong> · Última: ${d.treino.ultima}/${TREINO.length} · Tentativas: ${d.treino.tentativas}` : "Você ainda não fez o treino."}</p>
+      <button id="btnTreinoIniciar" class="primario">Começar treino →</button></div>`;
+    $("btnTreinoIniciar").onclick = () => { treinoAtual = { i: 0, acertos: 0, respondida: false }; renderTreino(); };
+    return;
+  }
+  if (treinoAtual.i >= TREINO.length) {
+    const d2 = dadosConta();
+    $("treinoArea").innerHTML = `<div class="card"><h3>Placar: ${treinoAtual.acertos}/${TREINO.length}</h3>
+      <p class="muted">Melhor placar salvo: ${d2.treino.melhor}/${TREINO.length}.</p>
+      <div class="acoes"><button id="btnTreinoDeNovo" class="primario">Treinar de novo →</button>
+      <button id="btnTreinoMensagens">Ver textos prontos</button></div></div>`;
+    $("btnTreinoDeNovo").onclick = () => { treinoAtual = { i: 0, acertos: 0, respondida: false }; renderTreino(); };
+    $("btnTreinoMensagens").onclick = () => { treinoAtual = null; trocarAba("mensagens"); };
+    return;
+  }
+  const q = TREINO[treinoAtual.i];
+  $("treinoArea").innerHTML = `<div class="card"><p class="eyebrow">PERGUNTA ${treinoAtual.i + 1} DE ${TREINO.length} · ACERTOS ${treinoAtual.acertos}</p>
+    <h3>${esc(q.c)}</h3>
+    <div class="opcoes-treino">${q.op.map((o, i) => `<button data-op="${i}" ${treinoAtual.respondida ? "disabled" : ""} class="${treinoAtual.respondida ? (i === q.certa ? "certa" : (i === treinoAtual.escolha ? "errada" : "")) : ""}">${esc(o)}</button>`).join("")}</div>
+    ${treinoAtual.respondida ? `<p class="feedback">${treinoAtual.escolha === q.certa ? "✓ Boa." : "Não foi dessa vez."} ${esc(q.fb)}</p>
+    <button id="btnTreinoProxima" class="primario">${treinoAtual.i + 1 === TREINO.length ? "Ver placar →" : "Próxima →"}</button>` : ""}
+    </div>`;
+  $("treinoArea").querySelectorAll("button[data-op]").forEach(b => b.onclick = () => {
+    treinoAtual.escolha = Number(b.dataset.op);
+    treinoAtual.respondida = true;
+    if (treinoAtual.escolha === q.certa) treinoAtual.acertos++;
+    renderTreino();
+  });
+  const prox = $("btnTreinoProxima");
+  if (prox) prox.onclick = () => {
+    treinoAtual.i++; treinoAtual.respondida = false; treinoAtual.escolha = null;
+    if (treinoAtual.i >= TREINO.length) {
+      const dd = dadosConta();
+      dd.treino.tentativas++; dd.treino.ultima = treinoAtual.acertos;
+      dd.treino.melhor = Math.max(dd.treino.melhor, treinoAtual.acertos);
+      salvarDados(dd);
+    }
+    renderTreino();
+  };
+}
+
+/* Roteiro de venda */
+const ETAPAS_ROTEIRO = ["1. Abertura: nome, cidade, construção ou reforma", "2. Produto e medida: ambiente, material, vão, lado de abertura", "3. Orçamento: resumo em texto com valor e condição", "4. Objeções e comparação", "5. Fechamento: lado, pagamento, prazo de entrega"];
+let roteiroAberto = null;
+function renderRoteiro() {
+  if (!sessao || !sessao.user) return;
+  const d = dadosConta();
+  const r = d.roteiros.find(x => x.id === roteiroAberto);
+  $("roteiroArea").innerHTML = `
+    <div class="card"><h3>${r ? "Roteiro de " + esc(r.cliente) : "Novo roteiro"}</h3>
+      <div class="filtros"><input id="rotCliente" placeholder="Nome do cliente" value="${esc(r ? r.cliente : "")}">
+      <select id="rotAtendimento"><option value="">Vincular a atendimento (opcional)</option>
+      ${d.atendimentos.map(a => `<option value="${a.id}" ${r && r.atendimentoId === a.id ? "selected" : ""}>${esc(a.cliente)} · ${esc(a.etapa)}</option>`).join("")}</select></div>
+      ${ETAPAS_ROTEIRO.map((e, i) => `<label>${esc(e)}<textarea id="rotEtapa${i}" rows="2" placeholder="Anotação desta etapa...">${esc(r ? (r.notas[i] || "") : "")}</textarea></label>`).join("")}
+      <div class="acoes"><button id="btnRotSalvar" class="primario">Salvar roteiro →</button>
+      ${r ? `<button id="btnRotNovo">Novo roteiro</button><button id="btnRotExcluir" class="perigo-fantasma">Excluir</button>` : ""}</div>
+    </div>
+    <div class="card"><h3>Roteiros salvos</h3>
+    ${d.roteiros.length ? d.roteiros.map(x => `<div class="hist-item"><div><strong>${esc(x.cliente)}</strong> <span class="muted">${fmtData(x.atualizadoEm)} · ${x.notas.filter(Boolean).length}/${ETAPAS_ROTEIRO.length} etapas anotadas</span></div>
+      <button data-rot="${x.id}">Retomar</button></div>`).join("") : `<p class="muted">Nenhum roteiro salvo ainda.</p>`}
+    </div>`;
+  $("btnRotSalvar").onclick = () => {
+    const cliente = $("rotCliente").value.trim();
+    if (!cliente) { toast("Informe o nome do cliente."); return; }
+    const dd = dadosConta();
+    const notas = ETAPAS_ROTEIRO.map((_, i) => $("rotEtapa" + i).value.trim());
+    const atId = $("rotAtendimento").value || null;
+    if (r) Object.assign(dd.roteiros.find(x => x.id === r.id), { cliente, notas, atendimentoId: atId, atualizadoEm: hoje() });
+    else { const novo = { id: uid("rot"), cliente, notas, atendimentoId: atId, atualizadoEm: hoje() }; dd.roteiros.unshift(novo); roteiroAberto = novo.id; }
+    salvarDados(dd); renderRoteiro(); toast("Roteiro salvo.");
+  };
+  const bn = $("btnRotNovo"); if (bn) bn.onclick = () => { roteiroAberto = null; renderRoteiro(); };
+  const be = $("btnRotExcluir"); if (be) be.onclick = () => {
+    if (!confirm("Excluir este roteiro?")) return;
+    const dd = dadosConta(); dd.roteiros = dd.roteiros.filter(x => x.id !== r.id);
+    salvarDados(dd); roteiroAberto = null; renderRoteiro();
+  };
+  $("roteiroArea").querySelectorAll("button[data-rot]").forEach(b => b.onclick = () => { roteiroAberto = b.dataset.rot; renderRoteiro(); });
+}
+
+/* Convite Feirão */
+function textoConvite(v) {
+  const data = v.data ? fmtData(v.data) : "[data]";
+  const perfil = { "Construindo": "quem está construindo", "Reformando": "quem está reformando", "Comparando preços": "quem está comparando orçamentos", "Cliente antigo": "nossos clientes" }[v.perfil] || "você";
+  return `Oi, ${v.nome || "[nome]"}! Tudo bem? Sou da Mult Portas e te convido para o nosso Feirão, no dia ${data}${v.local ? ", em " + v.local : ""}. É uma boa oportunidade para ${perfil} ver de perto ${v.produto || "portas, janelas e esquadrias"}${v.condicao ? " e aproveitar " + v.condicao : ""}. Quer que eu já deixe seu nome na lista e te passe os detalhes?`;
+}
+function renderFeirao() {
+  if (!sessao || !sessao.user) return;
+  const d = dadosConta();
+  $("feiraoArea").innerHTML = `
+    <div class="card"><h3>Montar convite</h3>
+      <div class="filtros">
+        <input id="feiNome" placeholder="Nome do cliente">
+        <input id="feiData" type="date">
+        <input id="feiLocal" placeholder="Local (ex: loja de Araraquara)">
+        <select id="feiPerfil"><option>Construindo</option><option>Reformando</option><option>Comparando preços</option><option>Cliente antigo</option></select>
+        <input id="feiProduto" placeholder="Produto em destaque">
+        <input id="feiCondicao" placeholder="Condição confirmada (opcional)">
+      </div>
+      <pre id="feiPrevia"></pre>
+      <div class="acoes"><button id="btnFeiCopiar" class="primario">Copiar convite</button>
+      <button id="btnFeiSalvar">Salvar convite</button></div>
+    </div>
+    <div class="card"><h3>Convites salvos</h3>
+    ${d.convites.length ? d.convites.map(c => `<div class="hist-item"><div><strong>${esc(c.nome || "Sem nome")}</strong> <span class="muted">${c.data ? fmtData(c.data) : ""} · ${esc(c.perfil)}</span></div>
+      <div class="acoes"><button data-fei-copiar="${c.id}">Copiar</button><button data-fei-excluir="${c.id}">Excluir</button></div></div>`).join("") : `<p class="muted">Nenhum convite salvo ainda.</p>`}
+    </div>`;
+  const ler = () => ({ nome: $("feiNome").value.trim(), data: $("feiData").value, local: $("feiLocal").value.trim(), perfil: $("feiPerfil").value, produto: $("feiProduto").value.trim(), condicao: $("feiCondicao").value.trim() });
+  const atualizar = () => { $("feiPrevia").textContent = textoConvite(ler()); };
+  ["feiNome","feiData","feiLocal","feiPerfil","feiProduto","feiCondicao"].forEach(id => $(id).addEventListener("input", atualizar));
+  atualizar();
+  $("btnFeiCopiar").onclick = () => copiar($("feiPrevia").textContent);
+  $("btnFeiSalvar").onclick = () => {
+    const v = ler(); const dd = dadosConta();
+    dd.convites.unshift({ id: uid("fei"), ...v, texto: textoConvite(v) });
+    salvarDados(dd); renderFeirao(); toast("Convite salvo.");
+  };
+  $("feiraoArea").querySelectorAll("button[data-fei-copiar]").forEach(b => b.onclick = () => {
+    const c = dadosConta().convites.find(x => x.id === b.dataset.feiCopiar); if (c) copiar(c.texto);
+  });
+  $("feiraoArea").querySelectorAll("button[data-fei-excluir]").forEach(b => b.onclick = () => {
+    const dd = dadosConta(); dd.convites = dd.convites.filter(x => x.id !== b.dataset.feiExcluir);
+    salvarDados(dd); renderFeirao();
+  });
+}
+
+/* Timing */
+const CADENCIA = [
+  [0, "Primeiro contato", "Abertura: nome, cidade, construção ou reforma."],
+  [1, "Retomada dia 1", "Dúvida útil: é pra reforma ou construção?"],
+  [3, "Retomada dia 3", "Foto de um caso parecido com o do cliente."],
+  [7, "Retomada dia 7", "Disponibilidade de entrega e reserva, se fizer sentido."],
+  [14, "Encerramento suave", "Atendimento pausado, sem compromisso e com a porta aberta."]
+];
+function renderTiming() {
+  if (!sessao || !sessao.user) return;
+  const d = dadosConta();
+  $("timingArea").innerHTML = `
+    <div class="card"><h3>Nova cadência</h3>
+      <div class="filtros"><input id="timNome" placeholder="Nome do cliente">
+      <input id="timData" type="date" value="${hoje()}">
+      <button id="btnTimCriar" class="primario">Gerar cadência →</button></div>
+      <p class="muted">As datas de retorno são calculadas a partir da data inicial.</p>
+    </div>
+    ${d.timings.length ? d.timings.map(t => `
+    <div class="card"><div class="linha-titulo"><h3>${esc(t.nome)}</h3>
+      <button data-tim-excluir="${t.id}" class="perigo-fantasma">Excluir</button></div>
+      ${CADENCIA.map(([dias, titulo, desc], i) => { const data = somarDias(t.inicio, dias); const falta = diasAte(data); return `
+      <label class="check ${falta < 0 && !t.feitos[i] ? "atrasado" : ""}"><input type="checkbox" data-tim="${t.id}" data-i="${i}" ${t.feitos[i] ? "checked" : ""}>
+        <span><strong>${fmtData(data)}</strong> · ${esc(titulo)} <span class="muted">${esc(desc)}${falta === 0 ? " (hoje)" : falta < 0 ? " (atrasado)" : ""}</span></span></label>`; }).join("")}
+    </div>`).join("") : vazio("Nenhuma cadência criada ainda.")}
+  `;
+  $("btnTimCriar").onclick = () => {
+    const nome = $("timNome").value.trim(); const inicio = $("timData").value;
+    if (!nome || !inicio) { toast("Informe cliente e data inicial."); return; }
+    const dd = dadosConta();
+    dd.timings.unshift({ id: uid("tim"), nome, inicio, feitos: {} });
+    salvarDados(dd); renderTiming(); toast("Cadência criada.");
+  };
+  $("timingArea").querySelectorAll("input[data-tim]").forEach(c => c.onchange = () => {
+    const dd = dadosConta(); const t = dd.timings.find(x => x.id === c.dataset.tim);
+    if (t) { t.feitos[c.dataset.i] = c.checked; salvarDados(dd); renderTiming(); }
+  });
+  $("timingArea").querySelectorAll("button[data-tim-excluir]").forEach(b => b.onclick = () => {
+    if (!confirm("Excluir esta cadência?")) return;
+    const dd = dadosConta(); dd.timings = dd.timings.filter(x => x.id !== b.dataset.timExcluir);
+    salvarDados(dd); renderTiming();
+  });
+}
+
+/* Meus atendimentos */
+const ETAPAS_ATEND = ["Novo contato", "Aguardando medida", "Orçamento enviado", "Comparando", "Fechamento", "Pós-venda", "Concluído"];
+function renderAtendimentos() {
+  if (!sessao || !sessao.user) return;
+  const d = dadosConta();
+  const sel = $("filtroEtapaAtend"); const atual = sel.value || "";
+  sel.innerHTML = `<option value="">Todas as etapas</option>` + ETAPAS_ATEND.map(e => `<option ${e === atual ? "selected" : ""}>${e}</option>`).join("");
+  const busca = ($("buscaAtend").value || "").toLowerCase();
+  const lista = d.atendimentos.filter(a =>
+    (!atual || a.etapa === atual) &&
+    (!busca || (a.cliente + a.cidade + a.produto + a.proximaAcao).toLowerCase().includes(busca)))
+    .sort((x, y) => (x.dataRetorno || "9999") < (y.dataRetorno || "9999") ? -1 : 1);
+  $("listaAtendimentos").innerHTML = lista.length ? lista.map(a => {
+    const falta = diasAte(a.dataRetorno);
+    const alerta = a.etapa !== "Concluído" && falta !== null && falta <= 0;
+    return `<div class="card item-carteira">
+      <div><strong>${esc(a.cliente)}</strong> <span class="tag">${esc(a.etapa)}</span>
+      ${alerta ? `<span class="tag alerta">${falta < 0 ? "retorno atrasado" : "retorno hoje"}</span>` : ""}
+      <div class="muted">${esc(a.cidade || "Cidade não informada")} · ${esc(a.produto || "Produto não informado")}</div>
+      <div>Próxima ação: ${esc(a.proximaAcao || "—")}${a.dataRetorno ? ` · <strong>${fmtData(a.dataRetorno)}</strong>` : ""}</div></div>
+      <div class="acoes">
+        <button data-at-roteiro="${a.id}">Roteiro</button>
+        <button data-at-editar="${a.id}">Editar</button>
+        ${a.etapa !== "Concluído" ? `<button data-at-concluir="${a.id}" class="primario">Concluir</button>` : ""}
+        <button data-at-excluir="${a.id}">Excluir</button>
+      </div></div>`;
+  }).join("") : vazio("Nenhum atendimento aqui ainda. Crie o primeiro no botão acima.");
+  const ligar = (attr, fn) => $("listaAtendimentos").querySelectorAll(`button[${attr}]`).forEach(b => b.onclick = () => fn(b.getAttribute(attr)));
+  ligar("data-at-editar", id => abrirEditorAtendimento(dadosConta().atendimentos.find(x => x.id === id)));
+  ligar("data-at-concluir", id => { const dd = dadosConta(); dd.atendimentos.find(x => x.id === id).etapa = "Concluído"; salvarDados(dd); renderAtendimentos(); renderInicio(); });
+  ligar("data-at-excluir", id => { if (!confirm("Excluir este atendimento?")) return; const dd = dadosConta(); dd.atendimentos = dd.atendimentos.filter(x => x.id !== id); salvarDados(dd); renderAtendimentos(); });
+  ligar("data-at-roteiro", id => {
+    const dd = dadosConta(); const a = dd.atendimentos.find(x => x.id === id);
+    let r = dd.roteiros.find(x => x.atendimentoId === id);
+    if (!r) { r = { id: uid("rot"), cliente: a.cliente, notas: [], atendimentoId: id, atualizadoEm: hoje() }; dd.roteiros.unshift(r); salvarDados(dd); }
+    roteiroAberto = r.id; trocarAba("roteiro");
+  });
+}
+function abrirEditorAtendimento(a) {
+  const novo = !a; a = a || {};
+  $("modalCaixa").innerHTML = `<h3>${novo ? "Novo atendimento" : "Editar atendimento"}</h3>
+    <label>Cliente<input id="atCliente" value="${esc(a.cliente || "")}"></label>
+    <label>Cidade<input id="atCidade" value="${esc(a.cidade || "")}"></label>
+    <label>Produto<input id="atProduto" value="${esc(a.produto || "")}" placeholder="Ex: porta laminada 80, janela 1x1,50"></label>
+    <label>Etapa<select id="atEtapa">${ETAPAS_ATEND.map(e => `<option ${e === a.etapa ? "selected" : ""}>${e}</option>`).join("")}</select></label>
+    <label>Próxima ação<input id="atAcao" value="${esc(a.proximaAcao || "")}" placeholder="Ex: cobrar medidas, enviar orçamento"></label>
+    <label>Data de retorno<input id="atData" type="date" value="${esc(a.dataRetorno || "")}"></label>
+    <div class="acoes"><button id="atSalvar" class="primario">Salvar</button><button id="atCancelar" class="fantasma">Cancelar</button></div>`;
+  $("modal").classList.remove("oculto");
+  $("atCancelar").onclick = () => $("modal").classList.add("oculto");
+  $("atSalvar").onclick = () => {
+    const cliente = $("atCliente").value.trim();
+    if (!cliente) { toast("Informe o cliente."); return; }
+    const dd = dadosConta();
+    const dados = { cliente, cidade: $("atCidade").value.trim(), produto: $("atProduto").value.trim(), etapa: $("atEtapa").value, proximaAcao: $("atAcao").value.trim(), dataRetorno: $("atData").value };
+    if (novo) dd.atendimentos.unshift({ id: uid("at"), ...dados });
+    else Object.assign(dd.atendimentos.find(x => x.id === a.id), dados);
+    salvarDados(dd); $("modal").classList.add("oculto"); renderAtendimentos(); renderInicio(); toast("Atendimento salvo.");
+  };
+}
+
+/* Pedidos de orçamento */
+const STATUS_PEDIDO = ["Aguardando fábrica", "Enviado ao cliente", "Comparando", "Aprovado", "Recusado", "Expirado"];
+function renderPedidos() {
+  if (!sessao || !sessao.user) return;
+  const d = dadosConta();
+  const sel = $("filtroStatusPedido"); const atual = sel.value || "";
+  sel.innerHTML = `<option value="">Todos os status</option>` + STATUS_PEDIDO.map(e => `<option ${e === atual ? "selected" : ""}>${e}</option>`).join("");
+  const busca = ($("buscaPedido").value || "").toLowerCase();
+  const lista = d.pedidos.filter(p =>
+    (!atual || p.status === atual) &&
+    (!busca || (p.cliente + p.itens).toLowerCase().includes(busca)))
+    .sort((x, y) => (x.prazo || "9999") < (y.prazo || "9999") ? -1 : 1);
+  const totalAberto = d.pedidos.filter(p => !["Aprovado","Recusado","Expirado"].includes(p.status)).reduce((n, p) => n + Number(p.valor || 0), 0);
+  $("listaPedidos").innerHTML = `<div class="card"><strong>Em aberto: ${brl(totalAberto)}</strong> <span class="muted">em ${d.pedidos.filter(p => !["Aprovado","Recusado","Expirado"].includes(p.status)).length} pedido(s)</span></div>` +
+    (lista.length ? lista.map(p => {
+      const falta = diasAte(p.prazo);
+      const alerta = !["Aprovado","Recusado","Expirado"].includes(p.status) && falta !== null && falta <= 3;
+      return `<div class="card item-carteira">
+        <div><strong>${esc(p.cliente)}</strong> <span class="tag">${esc(p.status)}</span>
+        ${alerta ? `<span class="tag alerta">${falta < 0 ? "prazo vencido" : falta === 0 ? "vence hoje" : "vence em " + falta + " dia(s)"}</span>` : ""}
+        <div class="muted">${esc(p.itens || "Itens não descritos")}</div>
+        <div><strong>${brl(p.valor)}</strong>${p.prazo ? ` · validade/prazo ${fmtData(p.prazo)}` : ""}</div></div>
+        <div class="acoes"><button data-pd-editar="${p.id}">Editar</button>
+        ${p.status !== "Aprovado" ? `<button data-pd-aprovar="${p.id}" class="primario">Aprovar</button>` : ""}
+        <button data-pd-excluir="${p.id}">Excluir</button></div></div>`;
+    }).join("") : vazio("Nenhum pedido aqui ainda. Crie o primeiro no botão acima."));
+  const ligar = (attr, fn) => $("listaPedidos").querySelectorAll(`button[${attr}]`).forEach(b => b.onclick = () => fn(b.getAttribute(attr)));
+  ligar("data-pd-editar", id => abrirEditorPedido(dadosConta().pedidos.find(x => x.id === id)));
+  ligar("data-pd-aprovar", id => { const dd = dadosConta(); dd.pedidos.find(x => x.id === id).status = "Aprovado"; salvarDados(dd); renderPedidos(); });
+  ligar("data-pd-excluir", id => { if (!confirm("Excluir este pedido?")) return; const dd = dadosConta(); dd.pedidos = dd.pedidos.filter(x => x.id !== id); salvarDados(dd); renderPedidos(); });
+}
+function abrirEditorPedido(p) {
+  const novo = !p; p = p || {};
+  $("modalCaixa").innerHTML = `<h3>${novo ? "Novo pedido de orçamento" : "Editar pedido"}</h3>
+    <label>Cliente<input id="pdCliente" value="${esc(p.cliente || "")}"></label>
+    <label>Itens<textarea id="pdItens" rows="3" placeholder="Ex: 3 portas completas 80 com batente, 1 janela 1x1,50">${esc(p.itens || "")}</textarea></label>
+    <label>Valor (R$)<input id="pdValor" type="number" min="0" step="0.01" value="${esc(p.valor ?? "")}"></label>
+    <label>Status<select id="pdStatus">${STATUS_PEDIDO.map(e => `<option ${e === p.status ? "selected" : ""}>${e}</option>`).join("")}</select></label>
+    <label>Validade / prazo<input id="pdPrazo" type="date" value="${esc(p.prazo || "")}"></label>
+    <div class="acoes"><button id="pdSalvar" class="primario">Salvar</button><button id="pdCancelar" class="fantasma">Cancelar</button></div>`;
+  $("modal").classList.remove("oculto");
+  $("pdCancelar").onclick = () => $("modal").classList.add("oculto");
+  $("pdSalvar").onclick = () => {
+    const cliente = $("pdCliente").value.trim();
+    if (!cliente) { toast("Informe o cliente."); return; }
+    const dd = dadosConta();
+    const dados = { cliente, itens: $("pdItens").value.trim(), valor: Number($("pdValor").value || 0), status: $("pdStatus").value, prazo: $("pdPrazo").value };
+    if (novo) dd.pedidos.unshift({ id: uid("pd"), ...dados });
+    else Object.assign(dd.pedidos.find(x => x.id === p.id), dados);
+    salvarDados(dd); $("modal").classList.add("oculto"); renderPedidos(); toast("Pedido salvo.");
+  };
+}
+
+/* Requisição fábrica */
+const FABRICAS = ["Casmavi", "Aluan", "Brasil Esquadrias", "Metalume", "Ullian"];
+let reqAtual = null;
+function textoRequisicao(v) {
+  return `REQUISIÇÃO FÁBRICA · ${v.fabrica}
+Cliente: ${v.cliente || "-"}
+Produto: ${v.produto || "-"}
+Medida: ${v.largura || "-"} x ${v.altura || "-"} (largura x altura)
+Material/cor: ${v.cor || "-"}
+Vidro: ${v.vidro || "-"}
+Lado de abertura: ${v.lado || "-"}
+Cidade de entrega: ${v.cidade || "-"}
+Observações: ${v.obs || "-"}
+Favor confirmar se produz nesta medida, valor e prazo.`;
+}
+function renderRequisicao() {
+  if (!sessao || !sessao.user) return;
+  const d = dadosConta();
+  if (!reqAtual) reqAtual = { passo: 0, fabrica: FABRICAS[0], cliente: "", produto: "", largura: "", altura: "", cor: "", vidro: "", lado: "Direita", cidade: "", obs: "" };
+  const passos = ["Fábrica e cliente", "Produto e medida", "Acabamento e abertura", "Revisar e copiar"];
+  const v = reqAtual;
+  let corpo = "";
+  if (v.passo === 0) corpo = `
+    <label>Fábrica<select id="rqFabrica">${FABRICAS.map(f => `<option ${f === v.fabrica ? "selected" : ""}>${f}</option>`).join("")}</select></label>
+    <label>Cliente<input id="rqCliente" value="${esc(v.cliente)}"></label>
+    <label>Cidade de entrega<input id="rqCidade" value="${esc(v.cidade)}"></label>`;
+  if (v.passo === 1) corpo = `
+    <label>Produto<input id="rqProduto" value="${esc(v.produto)}" placeholder="Ex: maxim-ar, porta laminada, veneziana"></label>
+    <div class="filtros"><input id="rqLargura" placeholder="Largura (ex: 0,70)" value="${esc(v.largura)}">
+    <input id="rqAltura" placeholder="Altura (ex: 0,40)" value="${esc(v.altura)}"></div>`;
+  if (v.passo === 2) corpo = `
+    <label>Material / cor<input id="rqCor" value="${esc(v.cor)}" placeholder="Ex: alumínio branco, madeira maciça"></label>
+    <label>Vidro<input id="rqVidro" value="${esc(v.vidro)}" placeholder="Ex: jateado, transparente, sem vidro"></label>
+    <label>Lado de abertura<select id="rqLado">${["Direita","Esquerda","Não se aplica"].map(l => `<option ${l === v.lado ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+    <label>Observações<textarea id="rqObs" rows="3">${esc(v.obs)}</textarea></label>`;
+  if (v.passo === 3) corpo = `<pre id="rqTexto">${esc(textoRequisicao(v))}</pre>
+    <div class="acoes"><button id="btnRqCopiar" class="primario">Copiar requisição</button>
+    <button id="btnRqSalvar">Salvar no histórico</button></div>`;
+  $("requisicaoArea").innerHTML = `
+    <div class="card"><p class="eyebrow">PASSO ${v.passo + 1} DE ${passos.length}</p><h3>${passos[v.passo]}</h3>
+      <div class="barra"><span style="width:${(v.passo + 1) / passos.length * 100}%"></span></div>
+      ${corpo}
+      <div class="acoes" style="margin-top:14px">
+        ${v.passo > 0 ? `<button id="btnRqVoltar">← Voltar</button>` : ""}
+        ${v.passo < 3 ? `<button id="btnRqAvancar" class="primario">Avançar →</button>` : `<button id="btnRqNova">Nova requisição</button>`}
+      </div>
+    </div>
+    <div class="card"><h3>Histórico de requisições</h3>
+    ${d.requisicoes.length ? d.requisicoes.map(r => `<div class="hist-item"><div><strong>${esc(r.fabrica)}</strong> · ${esc(r.produto || "-")} ${esc(r.largura)}x${esc(r.altura)} <span class="muted">${esc(r.cliente || "")} · ${fmtData(r.criadaEm)}</span></div>
+      <div class="acoes"><button data-rq-copiar="${r.id}">Copiar</button><button data-rq-excluir="${r.id}">Excluir</button></div></div>`).join("") : `<p class="muted">Nenhuma requisição salva ainda.</p>`}
+    </div>`;
+  const ler = () => {
+    const mapa = { rqFabrica: "fabrica", rqCliente: "cliente", rqCidade: "cidade", rqProduto: "produto", rqLargura: "largura", rqAltura: "altura", rqCor: "cor", rqVidro: "vidro", rqLado: "lado", rqObs: "obs" };
+    Object.entries(mapa).forEach(([id, campo]) => { if ($(id)) reqAtual[campo] = $(id).value.trim(); });
+  };
+  const voltar = $("btnRqVoltar"); if (voltar) voltar.onclick = () => { ler(); reqAtual.passo--; renderRequisicao(); };
+  const avancar = $("btnRqAvancar"); if (avancar) avancar.onclick = () => {
+    ler();
+    if (reqAtual.passo === 1 && !reqAtual.produto) { toast("Informe o produto."); return; }
+    reqAtual.passo++; renderRequisicao();
+  };
+  const copiarBtn = $("btnRqCopiar"); if (copiarBtn) copiarBtn.onclick = () => copiar(textoRequisicao(reqAtual));
+  const salvarBtn = $("btnRqSalvar"); if (salvarBtn) salvarBtn.onclick = () => {
+    const dd = dadosConta();
+    dd.requisicoes.unshift({ id: uid("rq"), ...reqAtual, passo: undefined, criadaEm: hoje(), texto: textoRequisicao(reqAtual) });
+    salvarDados(dd); renderRequisicao(); toast("Requisição salva.");
+  };
+  const nova = $("btnRqNova"); if (nova) nova.onclick = () => { reqAtual = null; renderRequisicao(); };
+  $("requisicaoArea").querySelectorAll("button[data-rq-copiar]").forEach(b => b.onclick = () => {
+    const r = dadosConta().requisicoes.find(x => x.id === b.dataset.rqCopiar); if (r) copiar(r.texto);
+  });
+  $("requisicaoArea").querySelectorAll("button[data-rq-excluir]").forEach(b => b.onclick = () => {
+    const dd = dadosConta(); dd.requisicoes = dd.requisicoes.filter(x => x.id !== b.dataset.rqExcluir);
+    salvarDados(dd); renderRequisicao();
+  });
+}
+
+/* Início e Gestão ampliados */
+const _renderInicioOrig = renderInicio;
+renderInicio = function () {
+  _renderInicioOrig();
+  if (!sessao || !sessao.user) return;
+  const d = dadosConta();
+  const abertos = d.atendimentos.filter(a => a.etapa !== "Concluído");
+  const vencidos = abertos.filter(a => diasAte(a.dataRetorno) !== null && diasAte(a.dataRetorno) <= 0);
+  const pedidosAlerta = d.pedidos.filter(p => !["Aprovado","Recusado","Expirado"].includes(p.status) && diasAte(p.prazo) !== null && diasAte(p.prazo) <= 3);
+  const itens = [
+    ...vencidos.map(a => ({ texto: `${a.cliente}: ${a.proximaAcao || "retornar"} (${fmtData(a.dataRetorno)})`, aba: "atendimentos", rotulo: "Atendimento" })),
+    ...pedidosAlerta.map(p => ({ texto: `Pedido de ${p.cliente} vence em ${fmtData(p.prazo)} (${brl(p.valor)})`, aba: "pedidos", rotulo: "Pedido" }))
+  ];
+  $("inicioPendencias").innerHTML = itens.length ? itens.map((it, i) => `
+    <div class="hist-item"><span><span class="tag alerta">${it.rotulo}</span> ${esc(it.texto)}</span>
+    <button data-pend="${i}">Abrir →</button></div>`).join("")
+    : `<p class="muted">Nada vencendo hoje. ${abertos.length ? `Você tem ${abertos.length} atendimento(s) em andamento.` : "Cadastre um atendimento para acompanhar retornos aqui."}</p>
+       <div class="acoes"><button data-pend-novo class="primario">Novo atendimento →</button></div>`;
+  $("inicioPendencias").querySelectorAll("button[data-pend]").forEach(b => b.onclick = () => trocarAba(itens[Number(b.dataset.pend)].aba));
+  const novo = $("inicioPendencias").querySelector("button[data-pend-novo]");
+  if (novo) novo.onclick = () => { trocarAba("atendimentos"); abrirEditorAtendimento(null); };
+  $("inicioResumoAtend").textContent = abertos.length
+    ? `${abertos.length} em andamento, ${vencidos.length} com retorno para hoje ou atrasado.`
+    : "Nenhum atendimento cadastrado ainda.";
+  const fichas = CATALOGOS.reduce((n, c) => n + c.fichas.length, 0);
+  const lidos = Object.values(d.catalogoLidos).filter(Boolean).length;
+  $("inicioResumoAprender").textContent = `Catálogos: ${lidos}/${fichas} fichas lidas. Treino: melhor placar ${d.treino.melhor}/${TREINO.length}.`;
+};
+const ROTINA = ["Conferir retornos de hoje nos atendimentos", "Responder contatos novos da plataforma", "Atualizar o Marketing diário", "Cobrar medidas pendentes", "Revisar pedidos perto de vencer", "Copiar a listinha do dia para a equipe"];
+const _renderGestaoOrig = renderGestao;
+renderGestao = function () {
+  _renderGestaoOrig();
+  if (!sessao || !sessao.user) return;
+  const d = dadosConta();
+  const abertos = d.atendimentos.filter(a => a.etapa !== "Concluído");
+  const aprovados = d.pedidos.filter(p => p.status === "Aprovado");
+  const emAberto = d.pedidos.filter(p => !["Aprovado","Recusado","Expirado"].includes(p.status));
+  $("gestaoConversao").innerHTML += `
+    <div class="hist-item"><span>Atendimentos em andamento</span><strong>${abertos.length}</strong></div>
+    <div class="hist-item"><span>Pedidos em aberto</span><strong>${emAberto.length} · ${brl(emAberto.reduce((n, p) => n + Number(p.valor || 0), 0))}</strong></div>
+    <div class="hist-item"><span>Pedidos aprovados</span><strong>${aprovados.length} · ${brl(aprovados.reduce((n, p) => n + Number(p.valor || 0), 0))}</strong></div>`;
+  const h = hoje();
+  const feitosHoje = ROTINA.filter((_, i) => d.rotina[h] && d.rotina[h][i]).length;
+  $("gestaoRotina").innerHTML = progressoHTML(feitosHoje, ROTINA.length, "Rotina de hoje") +
+    ROTINA.map((item, i) => `<label class="check"><input type="checkbox" data-rotina="${i}" ${d.rotina[h] && d.rotina[h][i] ? "checked" : ""}> ${esc(item)}</label>`).join("");
+  $("gestaoRotina").querySelectorAll("input[data-rotina]").forEach(c => c.onchange = () => {
+    const dd = dadosConta(); dd.rotina[h] = dd.rotina[h] || {};
+    dd.rotina[h][c.dataset.rotina] = c.checked;
+    salvarDados(dd); renderGestao();
+  });
+};
+function renderModulos() {
+  renderCatalogos(); renderVendedor(); renderTreino(); renderRoteiro();
+  renderFeirao(); renderTiming(); renderAtendimentos(); renderPedidos(); renderRequisicao();
+}
+const RENDER_POR_ABA = { catalogos: renderCatalogos, vendedor: renderVendedor, treino: renderTreino,
+  roteiro: renderRoteiro, feirao: renderFeirao, timing: renderTiming,
+  atendimentos: renderAtendimentos, pedidos: renderPedidos, requisicao: renderRequisicao };
+const _trocarAbaOrig = trocarAba;
+trocarAba = function (nome) {
+  _trocarAbaOrig(nome);
+  if (RENDER_POR_ABA[nome] && sessao && sessao.user) RENDER_POR_ABA[nome]();
+};
+$("buscaCatalogo").addEventListener("input", renderCatalogos);
+$("filtroMaterial").addEventListener("change", renderCatalogos);
+$("buscaAtend").addEventListener("input", renderAtendimentos);
+$("filtroEtapaAtend").addEventListener("change", renderAtendimentos);
+$("btnNovoAtend").onclick = () => abrirEditorAtendimento(null);
+$("buscaPedido").addEventListener("input", renderPedidos);
+$("filtroStatusPedido").addEventListener("change", renderPedidos);
+$("btnNovoPedido").onclick = () => abrirEditorPedido(null);
+document.querySelectorAll("#aba-aparencia .previa button").forEach(b => b.onclick = () => toast("Prévia da sua cor atual."));
+
+
 /* ---------- início ---------- */
 aplicarAparencia(migrarAparencia(lerJSON("mpn_aparencia_global", { ...APARENCIA_PADRAO })));
 manutLogado = sessionStorage.getItem(CHAVE_MANUT) === "1";
 const sessaoSalva = lerJSON(CHAVE_SESSAO, null);
-if (sessaoSalva && sessaoSalva.user && contas().some(c => c.user === sessaoSalva.user && c.ativa)) {
-  sessao = sessaoSalva; mostrarApp(); trocarAba("inicio");
+if (sessaoSalva && sessaoSalva.soManutencao && manutLogado) {
+  sessao = sessaoSalva; mostrarApp(); trocarAba("manutencao");
+} else if (sessaoSalva && sessaoSalva.user && contas().some(c => c.user === sessaoSalva.user && c.ativa)) {
+  sessao = sessaoSalva; mostrarApp(); trocarAba(sessaoSalva.impersonando ? "inicio" : "inicio");
 } else mostrarLogin();
