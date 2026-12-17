@@ -1,0 +1,362 @@
+"use strict";
+const $ = (id) => document.getElementById(id);
+const CHAVE_CONTAS = "mpn_contas_v1";
+const CHAVE_SESSAO = "mpn_sessao_v1";
+const CHAVE_MANUT = "mpn_manut_v1";
+const dadosKey = (user) => "mpn_dados_" + user;
+
+const MENSAGENS_PADRAO = [
+  ["Primeiro contato","Primeiro contato","Oi, [nome]! Tudo bem? Sou o Ícaro, consultor da Mult Portas. Me conta um pouco do que você está precisando: é porta, janela ou os dois? E é para construção ou reforma?"],
+  ["Pedir cidade","Primeiro contato","Perfeito! Você é de qual cidade? Assim já confirmo a entrega e te passo tudo certinho."],
+  ["Pedir medidas","Orçamento","Oi! Tudo bem? Passando para ver se você conseguiu tirar aquelas medidas do vão. Assim que me mandar a largura, altura e a espessura da parede (ou do batente), já monto a cotação certinha para você!"],
+  ["Orçamento enviado","Orçamento","Prontinho, [nome]! Te mandei o orçamento com todos os itens detalhados. Qualquer dúvida sobre medida, modelo ou condição de pagamento, pode me chamar por aqui que eu te explico."],
+  ["Resumo de preço em texto","Orçamento","Resumindo pra ficar fácil de você comparar: [produto] [medida], [cor/material], completa com batente, por R$ [valor]. No cartão consigo parcelar e à vista no Pix tem condição especial. Quer que eu te passe as duas opções?"],
+  ["Cliente comparando orçamento","Orçamento","Entendo, [nome], é importante comparar mesmo. Se ficar confortável para você, me manda o outro orçamento que eu confiro item por item. Sendo a mesma qualidade e medida, vejo o que consigo melhorar para você fechar comigo."],
+  ["Aguardando fábrica (personalizado)","Orçamento","Oi, [nome]! Passando para te dar um posicionamento. A fábrica ainda não me retornou sobre a peça personalizada, mas já estou cobrando eles. Assim que me passarem a confirmação e o valor, te aviso aqui na hora."],
+  ["Retomada dia 1","Retomada","Oi, [nome]! Ontem você me perguntou sobre [porta/janela]. Fiquei com uma dúvida pra te mandar a melhor opção: é pra reforma ou construção?"],
+  ["Retomada dia 3","Retomada","[Nome], separei uma foto de um caso parecido com o seu. Te mando por aqui?"],
+  ["Retomada dia 7","Retomada","Oi, [nome]! Ainda tenho a entrega de [dia] disponível pra você. Quer que eu reserve?"],
+  ["Retomada depois de demora","Retomada","Oi, [nome]! Tudo bem? Te peço desculpa pela demora no retorno, a loja estava bem movimentada esses dias. Ainda posso te ajudar com [produto]? Retomo de onde paramos agora mesmo."],
+  ["Cliente do feirão de sábado","Retomada","Oi, [nome]! Tudo bem? Sou o Ícaro, da Mult Portas. A gente se falou no feirão de sábado e você comentou que retornaria na segunda para fechar. Passando só para saber se ainda tem interesse no [produto] que você viu aqui. Se tiver, consigo verificar se ainda mantenho a condição do feirão para você. É só me chamar por aqui!"],
+  ["Encerramento do roteiro","Retomada","[Nome], vou deixar seu atendimento pausado por aqui para não ficar te incomodando, sem compromisso. Se ainda fizer sentido, é só me chamar que eu retomo de onde paramos."],
+  ["Encerramento formal","Retomada","Olá, bom dia. Como não tivemos um retorno até o momento, estou finalizando nosso contato. Referente ao nosso orçamento, fico inteiramente à disposição caso deseje retomar essa conversa em futuro próximo. Será um prazer poder te auxiliar no momento mais oportuno para você. 🤝"],
+  ["Fechamento (sinal de compra)","Fechamento e entrega","Ótimo, [nome]! Para deixar tudo reservado, só preciso confirmar o lado de abertura e a forma de pagamento que fica melhor para você: Pix à vista ou cartão parcelado?"],
+  ["Pagamento confirmado","Fechamento e entrega","Pagamento confirmado, [nome], obrigado pela confiança! Seu pedido já entrou na programação e te aviso aqui assim que sair para entrega."],
+  ["Confirmar entrega","Fechamento e entrega","Bom dia. A equipe de expedição está buscando contato para organizar a sua entrega, que está prevista para hoje. Seria possível confirmarmos? É importante lembrar que a entrega acontece após a sua confirmação, e que, por seguirmos uma programação de rota, não conseguimos agendar um horário específico."],
+  ["Garantias","Informações","Funcionamento das garantias:\n5 anos para pintura e perfis.\n1 ano para acessórios (fechadura, roldanas, braços articulados e fechos).\n1 ano para vedações (borrachas, escovas, silicone e vedações)."],
+  ["Pós-venda","Pós-venda","Oi, [nome]! Tudo bem? Passando para saber se chegou tudo certinho e se ficou do jeito que você esperava. Qualquer dúvida na instalação, pode me chamar."],
+  ["Pedir indicação/avaliação","Pós-venda","Que bom que gostou, [nome]! Se puder me indicar para alguém que esteja construindo ou reformando, fico muito agradecido. E qualquer outra peça que precisar, é só chamar."]
+].map(([titulo, categoria, texto], i) => ({ id: "padrao-" + i, titulo, categoria, texto, favorito: false }));
+
+const CONTADORES = [
+  ["interagindo", "Contatos novos interagindo"],
+  ["naoInteragindo", "Contatos novos não interagindo"],
+  ["orcamentos", "Orçamentos enviados"],
+  ["vendas", "Vendas fechadas"],
+  ["followups", "Follow-ups"]
+];
+
+let sessao = null; // {user, impersonando:boolean}
+let manutLogado = false;
+
+function lerJSON(chave, padrao) { try { const v = localStorage.getItem(chave); return v ? JSON.parse(v) : padrao; } catch { return padrao; } }
+function gravarJSON(chave, valor) { localStorage.setItem(chave, JSON.stringify(valor)); }
+function contas() { return lerJSON(CHAVE_CONTAS, []); }
+function salvarContas(c) { gravarJSON(CHAVE_CONTAS, c); }
+function contaAtual() { return contas().find(c => c.user === (sessao && sessao.user)); }
+
+async function hash(texto) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(texto));
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.remove("oculto"); setTimeout(() => t.classList.add("oculto"), 2200); }
+function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+async function copiar(texto) {
+  try { await navigator.clipboard.writeText(texto); }
+  catch { const ta = document.createElement("textarea"); ta.value = texto; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); }
+  toast("Copiado!");
+}
+function hoje() { return new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }); }
+function fmtData(iso) { const [a,m,d] = iso.split("-"); return `${d}/${m}/${a}`; }
+
+const APARENCIA_PADRAO = { cor: "#e8e8e8", tema: "escuro", fonte: 16, densidade: "normal", raio: 16 };
+const PALETA = ["#e8e8e8","#f0c94c","#e8a33d","#e5534b","#e86aa8","#9b6ae8","#5b8def","#3ec6c6","#4caf7d","#8bc34a","#c98a5a","#ffffff"];
+
+function dadosConta() {
+  const d = lerJSON(dadosKey(sessao.user), null);
+  if (d) { if (!d.aparencia) d.aparencia = { ...APARENCIA_PADRAO }; return d; }
+  return { marketing: {}, mensagens: JSON.parse(JSON.stringify(MENSAGENS_PADRAO)), aparencia: { ...APARENCIA_PADRAO } };
+}
+function tintaDaCor(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  const lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+  return lum > 0.6 ? "#000" : "#fff";
+}
+function aplicarAparencia(a) {
+  const r = document.documentElement;
+  r.style.setProperty("--accent", a.cor);
+  r.style.setProperty("--accent-ink", tintaDaCor(a.cor));
+  r.style.setProperty("--accent-suave", a.cor + "26");
+  r.style.setProperty("--fonte", a.fonte + "px");
+  r.style.setProperty("--radius", a.raio + "px");
+  r.dataset.tema = a.tema;
+  r.dataset.densidade = a.densidade;
+  gravarJSON("mpn_aparencia_global", a);
+}
+function aparenciaAtual() {
+  if (sessao && sessao.user) return dadosConta().aparencia;
+  return lerJSON("mpn_aparencia_global", { ...APARENCIA_PADRAO });
+}
+function salvarAparencia(a) {
+  aplicarAparencia(a);
+  if (sessao && sessao.user) { const d = dadosConta(); d.aparencia = a; salvarDados(d); }
+  renderAparencia();
+}
+function renderAparencia() {
+  const a = aparenciaAtual();
+  $("paleta").innerHTML = PALETA.map(c =>
+    `<button class="amostra ${c.toLowerCase() === a.cor.toLowerCase() ? "sel" : ""}" data-cor="${c}" style="background:${c}" title="${c}" aria-label="Cor ${c}"></button>`).join("");
+  $("paleta").querySelectorAll("button[data-cor]").forEach(b => b.onclick = () =>
+    salvarAparencia({ ...aparenciaAtual(), cor: b.dataset.cor }));
+  $("corLivre").value = a.cor; $("corAtual").textContent = a.cor.toUpperCase();
+  const marcar = (id, attr, valor) => $(id).querySelectorAll("button").forEach(b =>
+    b.classList.toggle("sel", String(b.dataset[attr]) === String(valor)));
+  marcar("opcoesTema", "tema", a.tema);
+  marcar("opcoesFonte", "fonte", a.fonte);
+  marcar("opcoesDensidade", "densidade", a.densidade);
+  $("raio").value = a.raio;
+}
+function salvarDados(d) { gravarJSON(dadosKey(sessao.user), d); }
+function diaAtual(d) {
+  const h = hoje();
+  if (!d.marketing[h]) d.marketing[h] = { interagindo:0, naoInteragindo:0, orcamentos:0, vendas:0, followups:0 };
+  return d.marketing[h];
+}
+
+/* ---------- telas ---------- */
+function mostrarApp() {
+  $("telaLogin").classList.add("oculto");
+  $("telaApp").classList.remove("oculto");
+  const c = contaAtual();
+  $("usuarioTopo").textContent = c ? `Vendedor: ${c.nome}` : "";
+  const aviso = $("avisoImpersonando");
+  if (sessao.impersonando && c) {
+    aviso.classList.remove("oculto");
+    aviso.innerHTML = `<span>Você está dentro da conta de <strong>${esc(c.nome)}</strong> pela manutenção.</span><button id="btnVoltarManut" class="primario">Voltar para manutenção</button>`;
+    $("btnVoltarManut").onclick = () => { sessao = { user: sessao.user, impersonando: false, soManutencao: true }; gravarJSON(CHAVE_SESSAO, sessao); mostrarApp(); trocarAba("manutencao"); };
+  } else aviso.classList.add("oculto");
+  aplicarAparencia(aparenciaAtual());
+  renderMarketing(); renderMensagens(); renderManutencao(); renderAparencia();
+}
+function mostrarLogin() {
+  sessao = null; localStorage.removeItem(CHAVE_SESSAO);
+  $("telaApp").classList.add("oculto");
+  $("telaLogin").classList.remove("oculto");
+  $("usuarioTopo").textContent = "";
+}
+function trocarAba(nome) {
+  document.querySelectorAll(".aba[data-aba]").forEach(b => b.classList.toggle("ativa", b.dataset.aba === nome));
+  ["marketing","mensagens","aparencia","manutencao"].forEach(a => $("aba-" + a).classList.toggle("oculto", a !== nome));
+  if (nome === "manutencao") renderManutencao();
+  if (nome === "aparencia") renderAparencia();
+}
+
+/* ---------- login ---------- */
+$("btnLogin").onclick = async () => {
+  const user = $("loginUser").value.trim().toLowerCase();
+  const pass = $("loginPass").value;
+  const c = contas().find(x => x.user === user);
+  if (!c || c.senhaHash !== await hash(pass)) { $("loginErro").textContent = "Usuário ou senha incorretos."; return; }
+  if (!c.ativa) { $("loginErro").textContent = "Conta desativada. Fale com a manutenção."; return; }
+  $("loginErro").textContent = ""; $("loginPass").value = "";
+  sessao = { user, impersonando: false };
+  gravarJSON(CHAVE_SESSAO, sessao);
+  mostrarApp(); trocarAba("marketing");
+};
+$("loginPass").addEventListener("keydown", e => { if (e.key === "Enter") $("btnLogin").click(); });
+$("btnSair").onclick = mostrarLogin;
+$("btnIrManutencao").onclick = () => {
+  // abre o app só na manutenção, sem conta de vendedor
+  sessao = { user: null, impersonando: false, soManutencao: true };
+  $("telaLogin").classList.add("oculto");
+  $("telaApp").classList.remove("oculto");
+  $("usuarioTopo").textContent = "Manutenção";
+  trocarAba("manutencao"); renderManutencao();
+};
+document.querySelectorAll(".aba[data-aba]").forEach(b => b.onclick = () => {
+  if (!sessao.user && b.dataset.aba !== "manutencao") { toast("Entre com uma conta primeiro."); return; }
+  trocarAba(b.dataset.aba);
+});
+
+/* ---------- marketing ---------- */
+function renderMarketing() {
+  if (!sessao || !sessao.user) return;
+  const d = dadosConta(); const dia = diaAtual(d); salvarDados(d);
+  $("dataHoje").textContent = fmtData(hoje());
+  const total = dia.interagindo + dia.naoInteragindo;
+  let html = "";
+  for (const [campo, rotulo] of CONTADORES) {
+    html += `<div class="contador"><div class="rotulo">${rotulo}</div><div class="numero">${dia[campo]}</div>
+      <div class="botoes"><button data-campo="${campo}" data-delta="-1">−</button><button data-campo="${campo}" data-delta="1">+</button></div></div>`;
+    if (campo === "naoInteragindo") html += `<div class="contador total"><div class="rotulo">Contatos novos total</div><div class="numero">${total}</div><div class="muted" style="font-size:12px">soma automática</div></div>`;
+  }
+  $("contadores").innerHTML = html;
+  $("contadores").querySelectorAll("button[data-campo]").forEach(b => b.onclick = () => {
+    const dd = dadosConta(); const hj = diaAtual(dd);
+    hj[b.dataset.campo] = Math.max(0, hj[b.dataset.campo] + Number(b.dataset.delta));
+    salvarDados(dd); renderMarketing();
+  });
+  const c = contaAtual();
+  $("listinha").textContent =
+`Vendedor: ${c ? c.nome.toUpperCase() : ""}
+Data: ${fmtData(hoje())}
+Contatos novos interagindo: ${dia.interagindo}
+Contatos novos não interagindo: ${dia.naoInteragindo}
+Contatos novos total: ${total}
+Orçamentos enviados: ${dia.orcamentos}
+Vendas fechadas: ${dia.vendas}
+Follow-ups: ${dia.followups}`;
+  const dias = Object.keys(d.marketing).sort().reverse();
+  $("historico").innerHTML = dias.length ? dias.map(data => {
+    const v = d.marketing[data];
+    return `<div class="hist-item"><strong>${fmtData(data)}</strong><span class="muted">Novos: ${v.interagindo + v.naoInteragindo} (interagindo ${v.interagindo} / não ${v.naoInteragindo}) · Orçamentos: ${v.orcamentos} · Vendas: ${v.vendas} · Follow-ups: ${v.followups}</span></div>`;
+  }).join("") : `<p class="muted">Sem registros ainda.</p>`;
+}
+$("btnCopiarListinha").onclick = () => copiar($("listinha").textContent);
+$("btnZerar").onclick = () => {
+  if (!confirm("Zerar os contadores de hoje?")) return;
+  const d = dadosConta(); d.marketing[hoje()] = { interagindo:0, naoInteragindo:0, orcamentos:0, vendas:0, followups:0 };
+  salvarDados(d); renderMarketing(); toast("Dia zerado.");
+};
+
+/* ---------- mensagens ---------- */
+function aplicarNome(texto) {
+  const nome = $("nomeCliente").value.trim();
+  if (!nome) return texto;
+  return texto.replace(/\[nome\]/gi, nome).replace(/\[Nome\]/g, nome);
+}
+function renderMensagens() {
+  if (!sessao || !sessao.user) return;
+  const d = dadosConta();
+  const cats = ["Todas", "Favoritas", ...new Set(d.mensagens.map(m => m.categoria))];
+  const sel = $("filtroCategoria"); const atual = sel.value || "Todas";
+  sel.innerHTML = cats.map(c => `<option ${c === atual ? "selected" : ""}>${esc(c)}</option>`).join("");
+  const busca = $("buscaMsg").value.trim().toLowerCase();
+  const lista = d.mensagens.filter(m =>
+    (atual === "Todas" || (atual === "Favoritas" ? m.favorito : m.categoria === atual)) &&
+    (!busca || (m.titulo + " " + m.texto + " " + m.categoria).toLowerCase().includes(busca)));
+  $("listaMensagens").innerHTML = lista.length ? lista.map(m => `
+    <div class="msg">
+      <div><div class="cat">${esc(m.categoria)}</div><strong>${esc(m.titulo)}</strong></div>
+      <p>${esc(aplicarNome(m.texto)).replace(/\n/g, "<br>")}</p>
+      <div class="acoes">
+        <button class="primario" data-acao="copiar" data-id="${m.id}">Copiar</button>
+        <button data-acao="fav" data-id="${m.id}" class="${m.favorito ? "fav" : ""}">${m.favorito ? "★" : "☆"}</button>
+        <button data-acao="editar" data-id="${m.id}">Editar</button>
+        <button data-acao="excluir" data-id="${m.id}">Excluir</button>
+      </div>
+    </div>`).join("") : `<p class="muted">Nenhuma mensagem encontrada.</p>`;
+  $("listaMensagens").querySelectorAll("button[data-acao]").forEach(b => b.onclick = () => acaoMensagem(b.dataset.acao, b.dataset.id));
+}
+function acaoMensagem(acao, id) {
+  const d = dadosConta(); const m = d.mensagens.find(x => x.id === id); if (!m) return;
+  if (acao === "copiar") copiar(aplicarNome(m.texto));
+  if (acao === "fav") { m.favorito = !m.favorito; salvarDados(d); renderMensagens(); }
+  if (acao === "excluir") { if (confirm(`Excluir "${m.titulo}"?`)) { d.mensagens = d.mensagens.filter(x => x.id !== id); salvarDados(d); renderMensagens(); } }
+  if (acao === "editar") abrirEditorMensagem(m);
+}
+function abrirEditorMensagem(m) {
+  const nova = !m;
+  $("modalCaixa").innerHTML = `
+    <h3>${nova ? "Nova mensagem" : "Editar mensagem"}</h3>
+    <label>Título<input id="edTitulo" value="${esc(m ? m.titulo : "")}"></label>
+    <label>Categoria<input id="edCategoria" value="${esc(m ? m.categoria : "")}" placeholder="Ex: Retomada"></label>
+    <label>Texto<textarea id="edTexto" rows="6">${esc(m ? m.texto : "")}</textarea></label>
+    <p class="muted" style="font-size:13px">Use [nome] para o nome do cliente entrar automático.</p>
+    <div class="acoes"><button id="edSalvar" class="primario">Salvar</button><button id="edCancelar" class="fantasma">Cancelar</button></div>`;
+  $("modal").classList.remove("oculto");
+  $("edCancelar").onclick = () => $("modal").classList.add("oculto");
+  $("edSalvar").onclick = () => {
+    const titulo = $("edTitulo").value.trim(), categoria = $("edCategoria").value.trim() || "Geral", texto = $("edTexto").value.trim();
+    if (!titulo || !texto) { toast("Preencha título e texto."); return; }
+    const d = dadosConta();
+    if (nova) d.mensagens.unshift({ id: "msg-" + Date.now(), titulo, categoria, texto, favorito: false });
+    else Object.assign(d.mensagens.find(x => x.id === m.id), { titulo, categoria, texto });
+    salvarDados(d); $("modal").classList.add("oculto"); renderMensagens(); toast("Mensagem salva.");
+  };
+}
+$("btnNovaMsg").onclick = () => abrirEditorMensagem(null);
+["buscaMsg","nomeCliente"].forEach(id => $(id).addEventListener("input", renderMensagens));
+$("filtroCategoria").addEventListener("change", renderMensagens);
+$("modal").addEventListener("click", e => { if (e.target === $("modal")) $("modal").classList.add("oculto"); });
+
+/* ---------- manutenção ---------- */
+$("btnManutEntrar").onclick = async () => {
+  const ok = $("manutUser").value.trim().toLowerCase() === "admin" && await hash($("manutPass").value) === await hash("admin");
+  if (!ok) { $("manutErro").textContent = "Credenciais de manutenção incorretas."; return; }
+  $("manutErro").textContent = ""; $("manutPass").value = "";
+  manutLogado = true; sessionStorage.setItem(CHAVE_MANUT, "1");
+  renderManutencao();
+};
+$("manutPass").addEventListener("keydown", e => { if (e.key === "Enter") $("btnManutEntrar").click(); });
+$("btnManutSair").onclick = () => { manutLogado = false; sessionStorage.removeItem(CHAVE_MANUT); renderManutencao(); };
+
+function renderManutencao() {
+  $("manutLogin").classList.toggle("oculto", manutLogado);
+  $("manutPainel").classList.toggle("oculto", !manutLogado);
+  if (!manutLogado) return;
+  const lista = contas();
+  $("listaContas").innerHTML = lista.length ? lista.map(c => `
+    <div class="conta">
+      <div><strong>${esc(c.nome)}</strong> <span class="muted">(${esc(c.user)})</span>
+      <span class="tag ${c.ativa ? "" : "off"}">${c.ativa ? "ativa" : "desativada"}</span></div>
+      <div class="acoes">
+        <button data-m="entrar" data-user="${esc(c.user)}">Entrar na conta</button>
+        <button data-m="senha" data-user="${esc(c.user)}">Alterar senha</button>
+        <button data-m="ativar" data-user="${esc(c.user)}">${c.ativa ? "Desativar" : "Ativar"}</button>
+        <button data-m="excluir" data-user="${esc(c.user)}">Excluir</button>
+      </div>
+    </div>`).join("") : `<p class="muted">Nenhuma conta criada ainda. Crie a primeira acima.</p>`;
+  $("listaContas").querySelectorAll("button[data-m]").forEach(b => b.onclick = () => acaoConta(b.dataset.m, b.dataset.user));
+}
+$("btnCriarConta").onclick = async () => {
+  const nome = $("novaContaNome").value.trim();
+  const user = $("novaContaUser").value.trim().toLowerCase();
+  const pass = $("novaContaPass").value;
+  if (!nome || !user || !pass) { $("criarErro").textContent = "Preencha nome, usuário e senha."; return; }
+  if (user === "admin") { $("criarErro").textContent = "Usuário admin é reservado para a manutenção."; return; }
+  const lista = contas();
+  if (lista.some(c => c.user === user)) { $("criarErro").textContent = "Já existe uma conta com esse usuário."; return; }
+  lista.push({ nome, user, senhaHash: await hash(pass), ativa: true, criadaEm: hoje() });
+  salvarContas(lista);
+  $("novaContaNome").value = $("novaContaUser").value = $("novaContaPass").value = "";
+  $("criarErro").textContent = ""; renderManutencao(); toast("Conta criada.");
+};
+async function acaoConta(acao, user) {
+  const lista = contas(); const c = lista.find(x => x.user === user); if (!c) return;
+  if (acao === "entrar") {
+    sessao = { user, impersonando: true };
+    gravarJSON(CHAVE_SESSAO, sessao);
+    mostrarApp(); trocarAba("marketing"); toast(`Dentro da conta de ${c.nome}.`);
+  }
+  if (acao === "ativar") { c.ativa = !c.ativa; salvarContas(lista); renderManutencao(); }
+  if (acao === "excluir") {
+    if (!confirm(`Excluir a conta de ${c.nome} (${c.user}) e todos os dados dela neste navegador?`)) return;
+    salvarContas(lista.filter(x => x.user !== user));
+    localStorage.removeItem(dadosKey(user));
+    renderManutencao(); toast("Conta excluída.");
+  }
+  if (acao === "senha") {
+    $("modalCaixa").innerHTML = `
+      <h3>Alterar senha de ${esc(c.nome)}</h3>
+      <label>Nova senha<input id="novaSenha" type="password"></label>
+      <div class="acoes"><button id="salvarSenha" class="primario">Salvar senha</button><button id="cancelarSenha" class="fantasma">Cancelar</button></div>`;
+    $("modal").classList.remove("oculto");
+    $("cancelarSenha").onclick = () => $("modal").classList.add("oculto");
+    $("salvarSenha").onclick = async () => {
+      const nova = $("novaSenha").value;
+      if (!nova) { toast("Digite a nova senha."); return; }
+      c.senhaHash = await hash(nova); salvarContas(lista);
+      $("modal").classList.add("oculto"); toast("Senha alterada.");
+    };
+  }
+}
+
+/* ---------- aparência ---------- */
+$("corLivre").addEventListener("input", e => salvarAparencia({ ...aparenciaAtual(), cor: e.target.value }));
+$("opcoesTema").querySelectorAll("button").forEach(b => b.onclick = () =>
+  salvarAparencia({ ...aparenciaAtual(), tema: b.dataset.tema }));
+$("opcoesFonte").querySelectorAll("button").forEach(b => b.onclick = () =>
+  salvarAparencia({ ...aparenciaAtual(), fonte: Number(b.dataset.fonte) }));
+$("opcoesDensidade").querySelectorAll("button").forEach(b => b.onclick = () =>
+  salvarAparencia({ ...aparenciaAtual(), densidade: b.dataset.densidade }));
+$("raio").addEventListener("input", e => salvarAparencia({ ...aparenciaAtual(), raio: Number(e.target.value) }));
+$("btnAparenciaPadrao").onclick = () => { salvarAparencia({ ...APARENCIA_PADRAO }); toast("Aparência padrão restaurada."); };
+
+/* ---------- início ---------- */
+aplicarAparencia(lerJSON("mpn_aparencia_global", { ...APARENCIA_PADRAO }));
+manutLogado = sessionStorage.getItem(CHAVE_MANUT) === "1";
+const sessaoSalva = lerJSON(CHAVE_SESSAO, null);
+if (sessaoSalva && sessaoSalva.user && contas().some(c => c.user === sessaoSalva.user && c.ativa)) {
+  sessao = sessaoSalva; mostrarApp();
+} else mostrarLogin();
