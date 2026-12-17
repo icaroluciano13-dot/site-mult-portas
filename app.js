@@ -59,12 +59,17 @@ async function copiar(texto) {
 function hoje() { return new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }); }
 function fmtData(iso) { const [a,m,d] = iso.split("-"); return `${d}/${m}/${a}`; }
 
-const APARENCIA_PADRAO = { cor: "#e8e8e8", tema: "escuro", fonte: 16, densidade: "normal", raio: 16 };
-const PALETA = ["#e8e8e8","#f0c94c","#e8a33d","#e5534b","#e86aa8","#9b6ae8","#5b8def","#3ec6c6","#4caf7d","#8bc34a","#c98a5a","#ffffff"];
+const APARENCIA_PADRAO = { cor: "#174E42", tema: "claro", fonte: 16, densidade: "normal", raio: 18 };
+const PALETA = ["#174E42","#173F5E","#2563A8","#2E7D5B","#7A9B3A","#CFE39A","#C98A2B","#B85C38","#A63D40","#7C4D8C","#3A3A3A","#8A6D4B"];
 
+function migrarAparencia(a) {
+  // Quem nunca personalizou (padrão antigo) recebe o novo padrão editorial.
+  if (a && a.cor === "#e8e8e8" && a.tema === "escuro") return { ...APARENCIA_PADRAO, fonte: a.fonte, densidade: a.densidade, raio: a.raio };
+  return a;
+}
 function dadosConta() {
   const d = lerJSON(dadosKey(sessao.user), null);
-  if (d) { if (!d.aparencia) d.aparencia = { ...APARENCIA_PADRAO }; return d; }
+  if (d) { d.aparencia = migrarAparencia(d.aparencia) || { ...APARENCIA_PADRAO }; return d; }
   return { marketing: {}, mensagens: JSON.parse(JSON.stringify(MENSAGENS_PADRAO)), aparencia: { ...APARENCIA_PADRAO } };
 }
 function tintaDaCor(hex) {
@@ -85,7 +90,7 @@ function aplicarAparencia(a) {
 }
 function aparenciaAtual() {
   if (sessao && sessao.user) return dadosConta().aparencia;
-  return lerJSON("mpn_aparencia_global", { ...APARENCIA_PADRAO });
+  return migrarAparencia(lerJSON("mpn_aparencia_global", { ...APARENCIA_PADRAO }));
 }
 function salvarAparencia(a) {
   aplicarAparencia(a);
@@ -117,8 +122,10 @@ function diaAtual(d) {
 function mostrarApp() {
   $("telaLogin").classList.add("oculto");
   $("telaApp").classList.remove("oculto");
+  $("topoApp").classList.remove("oculto");
   const c = contaAtual();
-  $("usuarioTopo").textContent = c ? `Vendedor: ${c.nome}` : "";
+  $("usuarioTopo").textContent = c ? c.nome : "Manutenção";
+  $("avatarTopo").textContent = (c ? c.nome : "M").trim().charAt(0).toUpperCase() || "M";
   const aviso = $("avisoImpersonando");
   if (sessao.impersonando && c) {
     aviso.classList.remove("oculto");
@@ -131,6 +138,7 @@ function mostrarApp() {
 function mostrarLogin() {
   sessao = null; localStorage.removeItem(CHAVE_SESSAO);
   $("telaApp").classList.add("oculto");
+  $("topoApp").classList.add("oculto");
   $("telaLogin").classList.remove("oculto");
   $("usuarioTopo").textContent = "";
 }
@@ -155,12 +163,18 @@ $("btnLogin").onclick = async () => {
 };
 $("loginPass").addEventListener("keydown", e => { if (e.key === "Enter") $("btnLogin").click(); });
 $("btnSair").onclick = mostrarLogin;
+$("btnPerfil").onclick = () => {
+  if (!sessao || !sessao.user) { toast("Entre com uma conta primeiro."); return; }
+  trocarAba("aparencia");
+};
 $("btnIrManutencao").onclick = () => {
   // abre o app só na manutenção, sem conta de vendedor
   sessao = { user: null, impersonando: false, soManutencao: true };
   $("telaLogin").classList.add("oculto");
   $("telaApp").classList.remove("oculto");
+  $("topoApp").classList.remove("oculto");
   $("usuarioTopo").textContent = "Manutenção";
+  $("avatarTopo").textContent = "M";
   trocarAba("manutencao"); renderManutencao();
 };
 document.querySelectorAll(".aba[data-aba]").forEach(b => b.onclick = () => {
@@ -174,6 +188,10 @@ function renderMarketing() {
   const d = dadosConta(); const dia = diaAtual(d); salvarDados(d);
   $("dataHoje").textContent = fmtData(hoje());
   const total = dia.interagindo + dia.naoInteragindo;
+  $("kpiFaixa").innerHTML = [
+    ["Contatos novos", total], ["Orçamentos", dia.orcamentos],
+    ["Vendas fechadas", dia.vendas], ["Follow-ups", dia.followups]
+  ].map(([rotulo, valor]) => `<div class="kpi"><strong>${valor}</strong><span>${rotulo}</span></div>`).join("");
   let html = "";
   for (const [campo, rotulo] of CONTADORES) {
     html += `<div class="contador"><div class="rotulo">${rotulo}</div><div class="numero">${dia[campo]}</div>
@@ -354,7 +372,7 @@ $("raio").addEventListener("input", e => salvarAparencia({ ...aparenciaAtual(), 
 $("btnAparenciaPadrao").onclick = () => { salvarAparencia({ ...APARENCIA_PADRAO }); toast("Aparência padrão restaurada."); };
 
 /* ---------- início ---------- */
-aplicarAparencia(lerJSON("mpn_aparencia_global", { ...APARENCIA_PADRAO }));
+aplicarAparencia(migrarAparencia(lerJSON("mpn_aparencia_global", { ...APARENCIA_PADRAO })));
 manutLogado = sessionStorage.getItem(CHAVE_MANUT) === "1";
 const sessaoSalva = lerJSON(CHAVE_SESSAO, null);
 if (sessaoSalva && sessaoSalva.user && contas().some(c => c.user === sessaoSalva.user && c.ativa)) {
