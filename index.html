@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mult Portas | Área da equipe</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topo">
+  <div class="marca"><span class="logo">MP</span><div><strong>Mult Portas</strong><small>Área da equipe</small></div></div>
+  <div id="usuarioTopo" class="usuario-topo"></div>
+</header>
+
+<main>
+  <!-- LOGIN -->
+  <section id="telaLogin" class="card login-card">
+    <h1>Entrar</h1>
+    <p class="muted">Use a conta criada pela manutenção.</p>
+    <label>Usuário<input id="loginUser" autocomplete="username" placeholder="Seu usuário"></label>
+    <label>Senha<input id="loginPass" type="password" autocomplete="current-password" placeholder="Sua senha"></label>
+    <p id="loginErro" class="erro"></p>
+    <button id="btnLogin" class="primario grande">Entrar</button>
+    <button id="btnIrManutencao" class="fantasma grande">Manutenção</button>
+  </section>
+
+  <!-- APP -->
+  <section id="telaApp" class="oculto">
+    <div id="avisoImpersonando" class="aviso oculto"></div>
+    <nav class="abas">
+      <button data-aba="marketing" class="aba ativa">Marketing diário</button>
+      <button data-aba="mensagens" class="aba">Mensagens rápidas</button>
+      <button data-aba="aparencia" class="aba">Aparência</button>
+      <button data-aba="manutencao" class="aba">Manutenção</button>
+      <button id="btnSair" class="aba sair">Sair</button>
+    </nav>
+
+    <!-- MARKETING -->
+    <div id="aba-marketing" class="painel">
+      <div class="linha-titulo"><h2>Marketing diário</h2><span id="dataHoje" class="muted"></span></div>
+      <div id="contadores" class="grade-contadores"></div>
+      <div class="card">
+        <h3>Listinha do dia</h3>
+        <pre id="listinha"></pre>
+        <div class="acoes">
+          <button id="btnCopiarListinha" class="primario">Copiar listinha</button>
+          <button id="btnZerar" class="perigo-fantasma">Zerar o dia</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Histórico</h3>
+        <div id="historico"></div>
+      </div>
+    </div>
+
+    <!-- MENSAGENS -->
+    <div id="aba-mensagens" class="painel oculto">
+      <div class="linha-titulo"><h2>Mensagens rápidas de atendimento</h2></div>
+      <div class="filtros">
+        <input id="buscaMsg" placeholder="Buscar mensagem...">
+        <input id="nomeCliente" placeholder="Nome do cliente">
+        <select id="filtroCategoria"></select>
+        <button id="btnNovaMsg" class="primario">Nova mensagem</button>
+      </div>
+      <div id="listaMensagens" class="grade-mensagens"></div>
+    </div>
+
+    <!-- APARÊNCIA -->
+    <div id="aba-aparencia" class="painel oculto">
+      <div class="linha-titulo"><h2>Aparência</h2><span class="muted">Salvo na sua conta, aplica na hora</span></div>
+      <div class="card">
+        <h3>Cor de destaque</h3>
+        <div id="paleta" class="paleta"></div>
+        <div class="linha-cor">
+          <input type="color" id="corLivre" value="#e8e8e8">
+          <span class="muted">Ou escolha qualquer cor</span>
+          <code id="corAtual"></code>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Tema</h3>
+        <div class="opcoes" id="opcoesTema">
+          <button data-tema="escuro">Escuro</button>
+          <button data-tema="claro">Claro</button>
+        </div>
+        <h3 style="margin-top:20px">Tamanho da fonte</h3>
+        <div class="opcoes" id="opcoesFonte">
+          <button data-fonte="14">Pequena</button>
+          <button data-fonte="16">Normal</button>
+          <button data-fonte="18">Grande</button>
+        </div>
+        <h3 style="margin-top:20px">Espaçamento</h3>
+        <div class="opcoes" id="opcoesDensidade">
+          <button data-densidade="compacta">Compacto</button>
+          <button data-densidade="normal">Normal</button>
+          <button data-densidade="confortavel">Confortável</button>
+        </div>
+        <h3 style="margin-top:20px">Cantos dos cartões</h3>
+        <input type="range" id="raio" min="0" max="28" step="2" value="16">
+        <div class="previa">
+          <strong>Prévia</strong>
+          <p class="muted">É assim que botões e destaques ficam com a sua cor.</p>
+          <div class="acoes"><button class="primario">Botão principal</button><button>Botão comum</button></div>
+        </div>
+        <div class="acoes" style="margin-top:16px"><button id="btnAparenciaPadrao" class="fantasma">Voltar ao padrão</button></div>
+      </div>
+    </div>
+
+    <!-- MANUTENÇÃO -->
+    <div id="aba-manutencao" class="painel oculto">
+      <div id="manutLogin" class="card login-card">
+        <h2>Manutenção</h2>
+        <p class="muted">Acesso restrito. Informe as credenciais de manutenção.</p>
+        <label>Usuário<input id="manutUser" autocomplete="off"></label>
+        <label>Senha<input id="manutPass" type="password" autocomplete="off"></label>
+        <p id="manutErro" class="erro"></p>
+        <button id="btnManutEntrar" class="primario grande">Entrar na manutenção</button>
+      </div>
+      <div id="manutPainel" class="oculto">
+        <div class="linha-titulo"><h2>Controle de contas</h2><button id="btnManutSair" class="fantasma">Sair da manutenção</button></div>
+        <div class="card">
+          <h3>Criar conta</h3>
+          <div class="filtros">
+            <input id="novaContaNome" placeholder="Nome do vendedor (ex: ICARO)">
+            <input id="novaContaUser" placeholder="Usuário de login">
+            <input id="novaContaPass" type="password" placeholder="Senha">
+            <button id="btnCriarConta" class="primario">Criar conta</button>
+          </div>
+          <p id="criarErro" class="erro"></p>
+        </div>
+        <div class="card"><h3>Contas</h3><div id="listaContas"></div></div>
+        <p class="muted rodape-manut">Versão local: contas, senhas (com hash) e dados ficam salvos apenas neste navegador. Para uso da equipe em vários aparelhos, será preciso um servidor.</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="modal" class="modal oculto"><div class="modal-caixa" id="modalCaixa"></div></div>
+<div id="toast" class="toast oculto"></div>
+<script src="app.js"></script>
+</body>
+</html>
