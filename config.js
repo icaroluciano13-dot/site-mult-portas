@@ -13,6 +13,6 @@
  * salvando contas e dados no navegador, como hoje.
  */
 window.MP_SUPABASE_CONFIG = {
-  url: "",
-  anonKey: ""
+  url: "https://ijgtkcbqitmnlwgcably.supabase.co",
+  anonKey: "sb_publishable_HttSoIE7P8SsXetoJzmnUA_T7MSs0Lh"
 };
