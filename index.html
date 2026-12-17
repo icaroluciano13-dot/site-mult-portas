@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mult Portas | Área da equipe</title>
-<link rel="stylesheet" href="styles.css?v=4">
+<link rel="stylesheet" href="styles.css?v=5">
 </head>
 <body>
 <header id="topoApp" class="topo oculto">
@@ -155,15 +155,24 @@
     <!-- MARKETING -->
     <div id="aba-marketing" class="painel">
       <div class="hero"><p class="eyebrow">ACOMPANHAR · ROTINA DO DIA</p><div class="linha-titulo"><h2>Marketing diário</h2><span id="dataHoje" class="chip-data"></span></div><p class="hero-sub">Registre os contatos e resultados de hoje e copie a listinha pronta para a equipe.</p></div>
-      <div id="kpiFaixa" class="kpi-faixa"></div>
-      <div id="contadores" class="grade-contadores"></div>
-      <div class="card">
-        <h3>Listinha do dia</h3>
-        <pre id="listinha"></pre>
-        <div class="acoes">
-          <button id="btnCopiarListinha" class="primario">Copiar listinha →</button>
-          <button id="btnZerar" class="perigo-fantasma">Zerar o dia</button>
+      <div class="marketing-grade">
+        <div class="card marketing-lista-card">
+          <div id="contadores" class="lista-contadores"></div>
+          <div class="acoes marketing-acoes">
+            <button id="btnZerar" class="perigo-fantasma">Zerar o dia</button>
+          </div>
         </div>
+        <aside class="resumo-dia">
+          <p class="eyebrow eyebrow-resumo">RESUMO DO DIA</p>
+          <h3>Listinha pronta, sem retrabalho.</h3>
+          <p class="resumo-sub">O mesmo formato de todos os dias, atualizado a cada toque.</p>
+          <pre id="listinha" class="listinha-verde"></pre>
+          <button id="btnCopiarListinha" class="btn-copiar-resumo">Copiar resumo</button>
+          <div class="resumo-nota">
+            <strong>Amanhã começa do zero.</strong>
+            <span>O novo dia abre uma lista vazia e mantém o dia anterior no histórico. Horário de Brasília.</span>
+          </div>
+        </aside>
       </div>
       <div class="card">
         <h3>Histórico</h3>
@@ -257,6 +266,8 @@
 
 <div id="modal" class="modal oculto"><div class="modal-caixa" id="modalCaixa"></div></div>
 <div id="toast" class="toast oculto"></div>
-<script src="app.js?v=4"></script>
+<script src="config.js?v=5"></script>
+<script src="supabase-layer.js?v=5"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>
