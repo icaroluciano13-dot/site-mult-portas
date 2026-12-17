@@ -30,9 +30,6 @@ create table if not exists public.marketing_days (
   via_fone integer not null default 0 check (via_fone >= 0),
   presencial_novo integer not null default 0 check (presencial_novo >= 0),
   presencial_cliente integer not null default 0 check (presencial_cliente >= 0),
-  orcamentos integer not null default 0 check (orcamentos >= 0),
-  vendas integer not null default 0 check (vendas >= 0),
-  followups integer not null default 0 check (followups >= 0),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (user_id, day)
