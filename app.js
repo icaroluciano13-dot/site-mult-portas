@@ -29,7 +29,7 @@ const MENSAGENS_PADRAO = [
 ].map(([titulo, categoria, texto], i) => ({ id: "padrao-" + i, titulo, categoria, texto, favorito: false }));
 
 const DIA_PADRAO = { interagindo:0, naoInteragindo:0, viaFone:0, presencialNovo:0,
-  presencialCliente:0, orcamentos:0, vendas:0, followups:0 };
+  presencialCliente:0 };
 // Ordem da lista do Marketing diário, igual ao guia atual.
 // O total é soma automática de interagindo + não interagindo.
 const CONTADORES = [
@@ -38,12 +38,14 @@ const CONTADORES = [
   { campo: "naoInteragindo", rotulo: "Contatos não interagindo", descricao: "Clientes que ainda não responderam." },
   { campo: "viaFone", rotulo: "Contatos via fone", descricao: "Atendimentos realizados por telefone." },
   { campo: "presencialNovo", rotulo: "Atendimentos presenciais novos", descricao: "Novos clientes atendidos pessoalmente." },
-  { campo: "presencialCliente", rotulo: "Atendimentos presenciais já cliente", descricao: "Clientes da casa atendidos pessoalmente." },
-  { campo: "orcamentos", rotulo: "Orçamentos enviados", descricao: "Orçamentos que saíram hoje para o cliente." },
-  { campo: "vendas", rotulo: "Vendas fechadas", descricao: "Pedidos fechados e confirmados hoje." },
-  { campo: "followups", rotulo: "Follow-ups", descricao: "Retomadas feitas com clientes em andamento." }
+  { campo: "presencialCliente", rotulo: "Atendimentos presenciais já cliente", descricao: "Clientes da casa atendidos pessoalmente." }
 ];
-function normalizarDia(v) { return { ...DIA_PADRAO, ...(v || {}) }; }
+function normalizarDia(v) {
+  const d = { ...DIA_PADRAO, ...(v || {}) };
+  // Campos antigos fora do Marketing diário atual: não carregar para a tela.
+  delete d.orcamentos; delete d.vendas; delete d.followups;
+  return d;
+}
 function totalContatos(dia) { return (dia.interagindo || 0) + (dia.naoInteragindo || 0); }
 
 let sessao = null; // {user, impersonando:boolean}
@@ -216,27 +218,27 @@ function renderInicio() {
   const c = contaAtual();
   $("boasVindas").textContent = c ? `Olá, ${c.nome}. Sua rotina de hoje.` : "Sua rotina comercial, em um só lugar.";
   $("inicioKpis").innerHTML = [
-    ["Contatos novos", k.total], ["Orçamentos", k.dia.orcamentos],
-    ["Vendas fechadas", k.dia.vendas], ["Follow-ups", k.dia.followups]
+    ["Contatos novos", k.total], ["Interagindo", k.dia.interagindo],
+    ["Via fone", k.dia.viaFone], ["Presencial", k.dia.presencialNovo + k.dia.presencialCliente]
   ].map(([r, v]) => `<div class="kpi"><strong>${v}</strong><span>${r}</span></div>`).join("");
 }
 function renderGestao() {
   const k = kpisDoDia(); if (!k) return;
   $("gestaoKpis").innerHTML = [
     ["Contatos novos", k.total], ["Interagindo", k.dia.interagindo],
-    ["Orçamentos", k.dia.orcamentos], ["Vendas fechadas", k.dia.vendas]
+    ["Via fone", k.dia.viaFone], ["Presencial", k.dia.presencialNovo + k.dia.presencialCliente]
   ].map(([r, v]) => `<div class="kpi"><strong>${v}</strong><span>${r}</span></div>`).join("");
   const pct = (a, b) => b > 0 ? Math.round(a / b * 100) + "%" : "—";
   $("gestaoConversao").innerHTML = `
     <div class="hist-item"><span>Contatos que interagiram</span><strong>${pct(k.dia.interagindo, k.total)}</strong></div>
-    <div class="hist-item"><span>Contatos que viraram orçamento</span><strong>${pct(k.dia.orcamentos, k.total)}</strong></div>
-    <div class="hist-item"><span>Orçamentos que viraram venda</span><strong>${pct(k.dia.vendas, k.dia.orcamentos)}</strong></div>`;
+    <div class="hist-item"><span>Atendimentos presenciais novos</span><strong>${k.dia.presencialNovo}</strong></div>
+    <div class="hist-item"><span>Atendimentos presenciais já cliente</span><strong>${k.dia.presencialCliente}</strong></div>`;
   const d = dadosConta();
   const dias = Object.keys(d.marketing).sort().reverse().slice(0, 7);
   $("gestaoHistorico").innerHTML = dias.length ? dias.map(data => {
     const v = d.marketing[data];
     const n = normalizarDia(v);
-    return `<div class="hist-item"><strong>${fmtData(data)}</strong><span class="muted">Novos: ${totalContatos(n)} · Fone: ${n.viaFone} · Presencial: ${n.presencialNovo + n.presencialCliente} · Orçamentos: ${n.orcamentos} · Vendas: ${n.vendas} · Follow-ups: ${n.followups}</span></div>`;
+    return `<div class="hist-item"><strong>${fmtData(data)}</strong><span class="muted">Novos: ${totalContatos(n)} · Fone: ${n.viaFone} · Presencial: ${n.presencialNovo + n.presencialCliente}</span></div>`;
   }).join("") : `<p class="muted">Sem registros ainda.</p>`;
 }
 
@@ -348,17 +350,14 @@ function renderMarketing() {
 PLATAFORMA
 Contatos novos total: ${total}
 Contatos interagindo: ${dia.interagindo}
-Contatos não interagindo: ${dia.naoInteragindo}
+Contatos ñ interagindo: ${dia.naoInteragindo}
 Contatos via fone: ${dia.viaFone}
-Atendimentos presenciais novos: ${dia.presencialNovo}
-Atendimentos presenciais já cliente: ${dia.presencialCliente}
-Orçamentos enviados: ${dia.orcamentos}
-Vendas fechadas: ${dia.vendas}
-Follow-ups: ${dia.followups}`;
+Atendimentos presencial novos: ${dia.presencialNovo}
+Atendimentos presencial já cliente: ${dia.presencialCliente}`;
   const dias = Object.keys(d.marketing).sort().reverse();
   $("historico").innerHTML = dias.length ? dias.map(data => {
     const v = normalizarDia(d.marketing[data]);
-    return `<div class="hist-item"><strong>${fmtData(data)}</strong><span class="muted">Novos: ${totalContatos(v)} (interagindo ${v.interagindo} / não ${v.naoInteragindo}) · Fone: ${v.viaFone} · Presencial novo: ${v.presencialNovo} · Presencial já cliente: ${v.presencialCliente} · Orçamentos: ${v.orcamentos} · Vendas: ${v.vendas} · Follow-ups: ${v.followups}</span></div>`;
+    return `<div class="hist-item"><strong>${fmtData(data)}</strong><span class="muted">Novos: ${totalContatos(v)} (interagindo ${v.interagindo} / não ${v.naoInteragindo}) · Fone: ${v.viaFone} · Presencial novo: ${v.presencialNovo} · Presencial já cliente: ${v.presencialCliente}</span></div>`;
   }).join("") : `<p class="muted">Sem registros ainda.</p>`;
 }
 $("btnCopiarListinha").onclick = () => copiar($("listinha").textContent);
