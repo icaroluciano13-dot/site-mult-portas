@@ -227,3 +227,24 @@ create policy "messages_delete_own_or_admin"
 -- Depois de criar o primeiro usuário admin no Auth, promova ele:
 -- update public.profiles set role = 'admin' where username = 'seu.usuario';
 -- ============================================================
+
+-- ---------- estado dos módulos (atendimentos, pedidos, estudo etc.) ----------
+create table if not exists public.user_state (
+  user_id uuid primary key references public.profiles (id) on delete cascade,
+  state jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+alter table public.user_state enable row level security;
+drop policy if exists "user_state_select_own_or_admin" on public.user_state;
+create policy "user_state_select_own_or_admin" on public.user_state for select
+  to authenticated using (user_id = auth.uid() or public.is_admin());
+drop policy if exists "user_state_insert_own_or_admin" on public.user_state;
+create policy "user_state_insert_own_or_admin" on public.user_state for insert
+  to authenticated with check (user_id = auth.uid() or public.is_admin());
+drop policy if exists "user_state_update_own_or_admin" on public.user_state;
+create policy "user_state_update_own_or_admin" on public.user_state for update
+  to authenticated using (user_id = auth.uid() or public.is_admin())
+  with check (user_id = auth.uid() or public.is_admin());
+drop policy if exists "user_state_delete_own_or_admin" on public.user_state;
+create policy "user_state_delete_own_or_admin" on public.user_state for delete
+  to authenticated using (user_id = auth.uid() or public.is_admin());
