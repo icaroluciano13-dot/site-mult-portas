@@ -59,17 +59,31 @@ async function copiar(texto) {
 function hoje() { return new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }); }
 function fmtData(iso) { const [a,m,d] = iso.split("-"); return `${d}/${m}/${a}`; }
 
-const APARENCIA_PADRAO = { cor: "#174E42", tema: "claro", fonte: 16, densidade: "normal", raio: 18 };
+const APARENCIA_VERSAO = 2;
+const APARENCIA_PADRAO = { cor: "#174E42", tema: "claro", fonte: 16, densidade: "normal", raio: 18, versao: APARENCIA_VERSAO };
 const PALETA = ["#174E42","#173F5E","#2563A8","#2E7D5B","#7A9B3A","#CFE39A","#C98A2B","#B85C38","#A63D40","#7C4D8C","#3A3A3A","#8A6D4B"];
 
 function migrarAparencia(a) {
-  // Quem nunca personalizou (padrão antigo) recebe o novo padrão editorial.
-  if (a && a.cor === "#e8e8e8" && a.tema === "escuro") return { ...APARENCIA_PADRAO, fonte: a.fonte, densidade: a.densidade, raio: a.raio };
-  return a;
+  // Migração única (versão 2): tema/cor antigos são resetados para o novo
+  // padrão claro verde, preservando fonte, espaçamento e cantos. Tema escuro
+  // só volta se a pessoa escolher de novo na Aparência depois desta versão.
+  if (!a || typeof a !== "object") return { ...APARENCIA_PADRAO };
+  if (a.versao !== APARENCIA_VERSAO) {
+    return { ...APARENCIA_PADRAO,
+      fonte: a.fonte ?? APARENCIA_PADRAO.fonte,
+      densidade: a.densidade ?? APARENCIA_PADRAO.densidade,
+      raio: a.raio ?? APARENCIA_PADRAO.raio };
+  }
+  return { ...APARENCIA_PADRAO, ...a, versao: APARENCIA_VERSAO };
 }
 function dadosConta() {
   const d = lerJSON(dadosKey(sessao.user), null);
-  if (d) { d.aparencia = migrarAparencia(d.aparencia) || { ...APARENCIA_PADRAO }; return d; }
+  if (d) {
+    const migrada = migrarAparencia(d.aparencia);
+    if (JSON.stringify(migrada) !== JSON.stringify(d.aparencia)) { d.aparencia = migrada; salvarDados(d); }
+    else d.aparencia = migrada;
+    return d;
+  }
   return { marketing: {}, mensagens: JSON.parse(JSON.stringify(MENSAGENS_PADRAO)), aparencia: { ...APARENCIA_PADRAO } };
 }
 function tintaDaCor(hex) {
@@ -93,6 +107,7 @@ function aparenciaAtual() {
   return migrarAparencia(lerJSON("mpn_aparencia_global", { ...APARENCIA_PADRAO }));
 }
 function salvarAparencia(a) {
+  a = { ...a, versao: APARENCIA_VERSAO };
   aplicarAparencia(a);
   if (sessao && sessao.user) { const d = dadosConta(); d.aparencia = a; salvarDados(d); }
   renderAparencia();
@@ -122,7 +137,9 @@ function diaAtual(d) {
 function mostrarApp() {
   $("telaLogin").classList.add("oculto");
   $("telaApp").classList.remove("oculto");
-  $("topoApp").classList.remove("oculto");
+  const topo = $("topoApp");
+  topo.classList.remove("oculto");
+  topo.style.display = "block";
   const c = contaAtual();
   $("usuarioTopo").textContent = c ? c.nome : "Manutenção";
   $("avatarTopo").textContent = (c ? c.nome : "M").trim().charAt(0).toUpperCase() || "M";
@@ -133,20 +150,78 @@ function mostrarApp() {
     $("btnVoltarManut").onclick = () => { sessao = { user: sessao.user, impersonando: false, soManutencao: true }; gravarJSON(CHAVE_SESSAO, sessao); mostrarApp(); trocarAba("manutencao"); };
   } else aviso.classList.add("oculto");
   aplicarAparencia(aparenciaAtual());
-  renderMarketing(); renderMensagens(); renderManutencao(); renderAparencia();
+  renderMarketing(); renderMensagens(); renderManutencao(); renderAparencia(); renderInicio(); renderGestao();
 }
 function mostrarLogin() {
   sessao = null; localStorage.removeItem(CHAVE_SESSAO);
   $("telaApp").classList.add("oculto");
   $("topoApp").classList.add("oculto");
+  $("topoApp").style.display = "";
   $("telaLogin").classList.remove("oculto");
   $("usuarioTopo").textContent = "";
+  aplicarAparencia(migrarAparencia(lerJSON("mpn_aparencia_global", { ...APARENCIA_PADRAO })));
+}
+const MODULOS = {
+  inicio: [["inicio", "Visão geral"]],
+  aprender: [["catalogos", "Catálogos"], ["vendedor", "Ser um bom vendedor"], ["treino", "Treino prático"]],
+  atender: [["roteiro", "Roteiro de venda"], ["mensagens", "Mensagem rápida"], ["feirao", "Convite Feirão"], ["timing", "Timing"]],
+  operacao: [["atendimentos", "Meus atendimentos"], ["pedidos", "Pedidos de orçamento"], ["marketing", "Marketing diário"], ["requisicao", "Requisição fábrica"]],
+  indicadores: [["gestao", "Gestão"]]
+};
+const MODULO_PADRAO = { inicio: "inicio", aprender: "catalogos", atender: "mensagens", operacao: "marketing", indicadores: "gestao" };
+const TODAS_ABAS = [...Object.values(MODULOS).flat().map(([a]) => a), "aparencia", "manutencao"];
+function moduloDaAba(nome) {
+  return Object.keys(MODULOS).find(m => MODULOS[m].some(([a]) => a === nome)) || null;
 }
 function trocarAba(nome) {
+  const modulo = moduloDaAba(nome);
+  document.querySelectorAll(".aba[data-modulo]").forEach(b => b.classList.toggle("ativa", b.dataset.modulo === modulo));
   document.querySelectorAll(".aba[data-aba]").forEach(b => b.classList.toggle("ativa", b.dataset.aba === nome));
-  ["marketing","mensagens","aparencia","manutencao"].forEach(a => $("aba-" + a).classList.toggle("oculto", a !== nome));
+  TODAS_ABAS.forEach(a => $("aba-" + a).classList.toggle("oculto", a !== nome));
+  const sub = $("subnav");
+  if (modulo) {
+    sub.classList.remove("oculto");
+    sub.innerHTML = MODULOS[modulo].map(([a, rotulo]) =>
+      `<button class="subaba ${a === nome ? "ativa" : ""}" data-sub="${a}">${rotulo}</button>`).join("");
+    sub.querySelectorAll("button[data-sub]").forEach(b => b.onclick = () => trocarAba(b.dataset.sub));
+  } else { sub.classList.add("oculto"); sub.innerHTML = ""; }
   if (nome === "manutencao") renderManutencao();
   if (nome === "aparencia") renderAparencia();
+  if (nome === "inicio") renderInicio();
+  if (nome === "gestao") renderGestao();
+  if (nome === "marketing") renderMarketing();
+}
+function kpisDoDia() {
+  if (!sessao || !sessao.user) return null;
+  const d = dadosConta(); const dia = diaAtual(d);
+  return { dia, total: dia.interagindo + dia.naoInteragindo };
+}
+function renderInicio() {
+  const k = kpisDoDia(); if (!k) return;
+  const c = contaAtual();
+  $("boasVindas").textContent = c ? `Olá, ${c.nome}. Sua rotina de hoje.` : "Sua rotina comercial, em um só lugar.";
+  $("inicioKpis").innerHTML = [
+    ["Contatos novos", k.total], ["Orçamentos", k.dia.orcamentos],
+    ["Vendas fechadas", k.dia.vendas], ["Follow-ups", k.dia.followups]
+  ].map(([r, v]) => `<div class="kpi"><strong>${v}</strong><span>${r}</span></div>`).join("");
+}
+function renderGestao() {
+  const k = kpisDoDia(); if (!k) return;
+  $("gestaoKpis").innerHTML = [
+    ["Contatos novos", k.total], ["Interagindo", k.dia.interagindo],
+    ["Orçamentos", k.dia.orcamentos], ["Vendas fechadas", k.dia.vendas]
+  ].map(([r, v]) => `<div class="kpi"><strong>${v}</strong><span>${r}</span></div>`).join("");
+  const pct = (a, b) => b > 0 ? Math.round(a / b * 100) + "%" : "—";
+  $("gestaoConversao").innerHTML = `
+    <div class="hist-item"><span>Contatos que interagiram</span><strong>${pct(k.dia.interagindo, k.total)}</strong></div>
+    <div class="hist-item"><span>Contatos que viraram orçamento</span><strong>${pct(k.dia.orcamentos, k.total)}</strong></div>
+    <div class="hist-item"><span>Orçamentos que viraram venda</span><strong>${pct(k.dia.vendas, k.dia.orcamentos)}</strong></div>`;
+  const d = dadosConta();
+  const dias = Object.keys(d.marketing).sort().reverse().slice(0, 7);
+  $("gestaoHistorico").innerHTML = dias.length ? dias.map(data => {
+    const v = d.marketing[data];
+    return `<div class="hist-item"><strong>${fmtData(data)}</strong><span class="muted">Novos: ${v.interagindo + v.naoInteragindo} · Orçamentos: ${v.orcamentos} · Vendas: ${v.vendas} · Follow-ups: ${v.followups}</span></div>`;
+  }).join("") : `<p class="muted">Sem registros ainda.</p>`;
 }
 
 /* ---------- login ---------- */
@@ -159,7 +234,7 @@ $("btnLogin").onclick = async () => {
   $("loginErro").textContent = ""; $("loginPass").value = "";
   sessao = { user, impersonando: false };
   gravarJSON(CHAVE_SESSAO, sessao);
-  mostrarApp(); trocarAba("marketing");
+  mostrarApp(); trocarAba("inicio");
 };
 $("loginPass").addEventListener("keydown", e => { if (e.key === "Enter") $("btnLogin").click(); });
 $("btnSair").onclick = mostrarLogin;
@@ -173,14 +248,17 @@ $("btnIrManutencao").onclick = () => {
   $("telaLogin").classList.add("oculto");
   $("telaApp").classList.remove("oculto");
   $("topoApp").classList.remove("oculto");
+  $("topoApp").style.display = "block";
   $("usuarioTopo").textContent = "Manutenção";
   $("avatarTopo").textContent = "M";
   trocarAba("manutencao"); renderManutencao();
 };
-document.querySelectorAll(".aba[data-aba]").forEach(b => b.onclick = () => {
-  if (!sessao.user && b.dataset.aba !== "manutencao") { toast("Entre com uma conta primeiro."); return; }
-  trocarAba(b.dataset.aba);
+document.querySelectorAll(".aba[data-aba]").forEach(b => b.onclick = () => trocarAba(b.dataset.aba));
+document.querySelectorAll(".aba[data-modulo]").forEach(b => b.onclick = () => {
+  if (!sessao || !sessao.user) { toast("Entre com uma conta primeiro."); return; }
+  trocarAba(MODULO_PADRAO[b.dataset.modulo]);
 });
+document.querySelectorAll("button[data-ir]").forEach(b => b.onclick = () => trocarAba(b.dataset.ir));
 
 /* ---------- marketing ---------- */
 function renderMarketing() {
@@ -335,7 +413,7 @@ async function acaoConta(acao, user) {
   if (acao === "entrar") {
     sessao = { user, impersonando: true };
     gravarJSON(CHAVE_SESSAO, sessao);
-    mostrarApp(); trocarAba("marketing"); toast(`Dentro da conta de ${c.nome}.`);
+    mostrarApp(); trocarAba("inicio"); toast(`Dentro da conta de ${c.nome}.`);
   }
   if (acao === "ativar") { c.ativa = !c.ativa; salvarContas(lista); renderManutencao(); }
   if (acao === "excluir") {
@@ -376,5 +454,5 @@ aplicarAparencia(migrarAparencia(lerJSON("mpn_aparencia_global", { ...APARENCIA_
 manutLogado = sessionStorage.getItem(CHAVE_MANUT) === "1";
 const sessaoSalva = lerJSON(CHAVE_SESSAO, null);
 if (sessaoSalva && sessaoSalva.user && contas().some(c => c.user === sessaoSalva.user && c.ativa)) {
-  sessao = sessaoSalva; mostrarApp();
+  sessao = sessaoSalva; mostrarApp(); trocarAba("inicio");
 } else mostrarLogin();
