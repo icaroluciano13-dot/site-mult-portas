@@ -120,9 +120,11 @@
     const perfil = await sessaoAtual();
     if (!perfil) return null;
     const sb = await obterClient();
-    const [dias, msgs] = await Promise.all([
+    const [dias, msgs, estado] = await Promise.all([
       sb.from("marketing_days").select("*").eq("user_id", perfil.id).order("day"),
-      sb.from("messages").select("*").eq("user_id", perfil.id).order("sort_order")
+      sb.from("messages").select("*").eq("user_id", perfil.id).order("sort_order"),
+      sb.from("user_state").select("state").eq("user_id", perfil.id).maybeSingle()
+        .then(r => r, () => ({ data: null }))
     ]);
     if (dias.error) throw dias.error;
     if (msgs.error) throw msgs.error;
@@ -135,7 +137,8 @@
         id: r.id, titulo: r.title, categoria: r.category,
         texto: r.body, favorito: Boolean(r.favorite)
       })),
-      aparencia: perfil.appearance || null
+      aparencia: perfil.appearance || null,
+      estado: (estado && estado.data && estado.data.state) || null
     };
   }
 
@@ -164,6 +167,10 @@
           const { error } = await sb.from("messages").insert(msgs);
           if (error) throw error;
         }
+        const { marketing, mensagens, aparencia, ...estadoModulos } = dados;
+        await sb.from("user_state").upsert(
+          { user_id: perfilAtual.id, state: estadoModulos },
+          { onConflict: "user_id" }).then(r => r, () => null);
         if (dados.aparencia) {
           await sb.from("profiles")
             .update({ appearance: dados.aparencia })
