@@ -102,10 +102,7 @@
       nao_interagindo: v.naoInteragindo || 0,
       via_fone: v.viaFone || 0,
       presencial_novo: v.presencialNovo || 0,
-      presencial_cliente: v.presencialCliente || 0,
-      orcamentos: v.orcamentos || 0,
-      vendas: v.vendas || 0,
-      followups: v.followups || 0
+      presencial_cliente: v.presencialCliente || 0
     };
   }
 
@@ -115,10 +112,7 @@
       naoInteragindo: r.nao_interagindo || 0,
       viaFone: r.via_fone || 0,
       presencialNovo: r.presencial_novo || 0,
-      presencialCliente: r.presencial_cliente || 0,
-      orcamentos: r.orcamentos || 0,
-      vendas: r.vendas || 0,
-      followups: r.followups || 0
+      presencialCliente: r.presencial_cliente || 0
     };
   }
 
