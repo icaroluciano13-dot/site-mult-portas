@@ -7,43 +7,76 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<header class="topo">
-  <div class="marca"><span class="logo">MP</span><div><strong>Mult Portas</strong><small>Área da equipe</small></div></div>
-  <div id="usuarioTopo" class="usuario-topo"></div>
+<header id="topoApp" class="topo oculto">
+  <div class="topo-linha">
+    <div class="marca"><span class="logo logo-topo">MP</span><div><strong class="marca-topo-nome">Mult Portas</strong><small class="marca-topo-sub">ESPAÇO DA EQUIPE</small></div></div>
+    <div class="usuario-topo">
+      <span id="avatarTopo" class="avatar-topo" aria-hidden="true">M</span>
+      <span id="usuarioTopo" class="usuario-topo-nome"></span>
+      <button id="btnPerfil" class="botao-outline-topo" type="button">Meu perfil</button>
+      <button id="btnSair" class="botao-outline-topo" type="button">Sair</button>
+    </div>
+  </div>
+  <nav class="abas" aria-label="Navegação principal">
+    <button data-aba="marketing" class="aba ativa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg>Marketing diário</button>
+    <button data-aba="mensagens" class="aba"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-8 8H4l2.3-2.9A8 8 0 1 1 21 12Z"/><path d="M8.5 11h7M8.5 14.5h4"/></svg>Mensagens rápidas</button>
+    <button data-aba="aparencia" class="aba"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="8.5" cy="10" r="1" fill="currentColor"/><circle cx="12" cy="7.5" r="1" fill="currentColor"/><circle cx="15.5" cy="10" r="1" fill="currentColor"/><path d="M12 21c4 0 3-3 5.5-3H21"/></svg>Aparência</button>
+    <button data-aba="manutencao" class="aba"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5L3 17.6V21h3.4l6.3-6.3a4 4 0 0 0 5-5.4l-2.8 2.8-2.4-.7-.7-2.4 2.9-2.7Z"/></svg>Manutenção</button>
+  </nav>
 </header>
 
 <main>
   <!-- LOGIN -->
-  <section id="telaLogin" class="card login-card">
-    <h1>Entrar</h1>
-    <p class="muted">Use a conta criada pela manutenção.</p>
-    <label>Usuário<input id="loginUser" autocomplete="username" placeholder="Seu usuário"></label>
-    <label>Senha<input id="loginPass" type="password" autocomplete="current-password" placeholder="Sua senha"></label>
-    <p id="loginErro" class="erro"></p>
-    <button id="btnLogin" class="primario grande">Entrar</button>
-    <button id="btnIrManutencao" class="fantasma grande">Manutenção</button>
+  <section id="telaLogin" class="login-grade">
+    <div class="login-institucional">
+      <p class="eyebrow eyebrow-lima">GUIA COMERCIAL · MULT PORTAS</p>
+      <h1 class="titulo-editorial">Sua rotina comercial,<br><em>em um só lugar.</em></h1>
+      <svg class="ilustracao-porta" viewBox="0 0 220 190" fill="none" aria-hidden="true">
+        <path d="M70 180V22a8 8 0 0 1 8-8h64a8 8 0 0 1 8 8v158" stroke="currentColor" stroke-width="2"/>
+        <path d="M84 180V32a6 6 0 0 1 6-6h40a6 6 0 0 1 6 6v148" stroke="currentColor" stroke-width="1.5" opacity=".65"/>
+        <path d="M96 66c10 14 10 28 0 42M96 108c10 14 10 28 0 42" stroke="currentColor" stroke-width="1.5" opacity=".8"/>
+        <circle cx="138" cy="102" r="3.5" stroke="currentColor" stroke-width="2"/>
+        <path d="M28 180h164M44 180v-34h26M176 180v-52h-26" stroke="currentColor" stroke-width="1.5" opacity=".55"/>
+        <path d="M44 146l26-18M176 128l-26-18" stroke="currentColor" stroke-width="1.5" opacity=".4"/>
+      </svg>
+      <p class="login-texto">Marketing do dia, mensagens de atendimento e o acompanhamento da sua carteira, organizados para a equipe vender com mais clareza.</p>
+      <div class="mini-cartoes">
+        <div class="mini-cartao"><span>01</span><strong>Aprender</strong></div>
+        <div class="mini-cartao"><span>02</span><strong>Atender</strong></div>
+        <div class="mini-cartao"><span>03</span><strong>Acompanhar</strong></div>
+      </div>
+      <p class="login-rodape">MULT PORTAS · GUIA PARA A EQUIPE</p>
+    </div>
+    <div class="login-formulario">
+      <div class="marca-login">
+        <span class="logo logo-login">MP</span>
+        <div><strong class="marca-nome">MULT PORTAS</strong><small>Guia comercial interno</small></div>
+      </div>
+      <p class="eyebrow">ACESSO DA EQUIPE</p>
+      <h2 class="titulo-editorial titulo-login">Entre no seu espaço.</h2>
+      <p class="muted">Use a conta criada pela manutenção.</p>
+      <label>Usuário<input id="loginUser" autocomplete="username" placeholder="Seu usuário"></label>
+      <label>Senha<input id="loginPass" type="password" autocomplete="current-password" placeholder="Sua senha"></label>
+      <p id="loginErro" class="erro"></p>
+      <button id="btnLogin" class="primario grande">Entrar no guia →</button>
+      <button id="btnIrManutencao" class="fantasma grande">Manutenção</button>
+    </div>
   </section>
 
   <!-- APP -->
   <section id="telaApp" class="oculto">
     <div id="avisoImpersonando" class="aviso oculto"></div>
-    <nav class="abas">
-      <button data-aba="marketing" class="aba ativa">Marketing diário</button>
-      <button data-aba="mensagens" class="aba">Mensagens rápidas</button>
-      <button data-aba="aparencia" class="aba">Aparência</button>
-      <button data-aba="manutencao" class="aba">Manutenção</button>
-      <button id="btnSair" class="aba sair">Sair</button>
-    </nav>
 
     <!-- MARKETING -->
     <div id="aba-marketing" class="painel">
-      <div class="linha-titulo"><h2>Marketing diário</h2><span id="dataHoje" class="muted"></span></div>
+      <div class="hero"><p class="eyebrow">ACOMPANHAR · ROTINA DO DIA</p><div class="linha-titulo"><h2>Marketing diário</h2><span id="dataHoje" class="chip-data"></span></div><p class="hero-sub">Registre os contatos e resultados de hoje e copie a listinha pronta para a equipe.</p></div>
+      <div id="kpiFaixa" class="kpi-faixa"></div>
       <div id="contadores" class="grade-contadores"></div>
       <div class="card">
         <h3>Listinha do dia</h3>
         <pre id="listinha"></pre>
         <div class="acoes">
-          <button id="btnCopiarListinha" class="primario">Copiar listinha</button>
+          <button id="btnCopiarListinha" class="primario">Copiar listinha →</button>
           <button id="btnZerar" class="perigo-fantasma">Zerar o dia</button>
         </div>
       </div>
@@ -55,24 +88,24 @@
 
     <!-- MENSAGENS -->
     <div id="aba-mensagens" class="painel oculto">
-      <div class="linha-titulo"><h2>Mensagens rápidas de atendimento</h2></div>
+      <div class="hero"><p class="eyebrow">ATENDER · TEXTOS PRONTOS</p><h2>Mensagens rápidas</h2><p class="hero-sub">Textos prontos de atendimento, com o nome do cliente aplicado na hora de copiar.</p></div>
       <div class="filtros">
         <input id="buscaMsg" placeholder="Buscar mensagem...">
         <input id="nomeCliente" placeholder="Nome do cliente">
         <select id="filtroCategoria"></select>
-        <button id="btnNovaMsg" class="primario">Nova mensagem</button>
+        <button id="btnNovaMsg" class="primario">Nova mensagem →</button>
       </div>
       <div id="listaMensagens" class="grade-mensagens"></div>
     </div>
 
     <!-- APARÊNCIA -->
     <div id="aba-aparencia" class="painel oculto">
-      <div class="linha-titulo"><h2>Aparência</h2><span class="muted">Salvo na sua conta, aplica na hora</span></div>
+      <div class="hero"><p class="eyebrow">SEU ESPAÇO · PERSONALIZAÇÃO</p><h2>Aparência</h2><p class="hero-sub">Cores, tema e leitura do seu jeito. Salvo na sua conta, aplica na hora.</p></div>
       <div class="card">
         <h3>Cor de destaque</h3>
         <div id="paleta" class="paleta"></div>
         <div class="linha-cor">
-          <input type="color" id="corLivre" value="#e8e8e8">
+          <input type="color" id="corLivre" value="#174E42">
           <span class="muted">Ou escolha qualquer cor</span>
           <code id="corAtual"></code>
         </div>
@@ -96,7 +129,7 @@
           <button data-densidade="confortavel">Confortável</button>
         </div>
         <h3 style="margin-top:20px">Cantos dos cartões</h3>
-        <input type="range" id="raio" min="0" max="28" step="2" value="16">
+        <input type="range" id="raio" min="0" max="28" step="2" value="18">
         <div class="previa">
           <strong>Prévia</strong>
           <p class="muted">É assim que botões e destaques ficam com a sua cor.</p>
@@ -109,22 +142,23 @@
     <!-- MANUTENÇÃO -->
     <div id="aba-manutencao" class="painel oculto">
       <div id="manutLogin" class="card login-card">
+        <p class="eyebrow">ACESSO RESTRITO</p>
         <h2>Manutenção</h2>
         <p class="muted">Acesso restrito. Informe as credenciais de manutenção.</p>
         <label>Usuário<input id="manutUser" autocomplete="off"></label>
         <label>Senha<input id="manutPass" type="password" autocomplete="off"></label>
         <p id="manutErro" class="erro"></p>
-        <button id="btnManutEntrar" class="primario grande">Entrar na manutenção</button>
+        <button id="btnManutEntrar" class="primario grande">Entrar na manutenção →</button>
       </div>
       <div id="manutPainel" class="oculto">
-        <div class="linha-titulo"><h2>Controle de contas</h2><button id="btnManutSair" class="fantasma">Sair da manutenção</button></div>
+        <div class="hero"><p class="eyebrow">MANUTENÇÃO · EQUIPE</p><div class="linha-titulo"><h2>Controle de contas</h2><button id="btnManutSair" class="fantasma">Sair da manutenção</button></div><p class="hero-sub">Contas da equipe neste navegador: criar, entrar, trocar senha, ativar ou excluir.</p></div>
         <div class="card">
           <h3>Criar conta</h3>
           <div class="filtros">
             <input id="novaContaNome" placeholder="Nome do vendedor (ex: ICARO)">
             <input id="novaContaUser" placeholder="Usuário de login">
             <input id="novaContaPass" type="password" placeholder="Senha">
-            <button id="btnCriarConta" class="primario">Criar conta</button>
+            <button id="btnCriarConta" class="primario">Criar conta →</button>
           </div>
           <p id="criarErro" class="erro"></p>
         </div>
@@ -132,6 +166,7 @@
         <p class="muted rodape-manut">Versão local: contas, senhas (com hash) e dados ficam salvos apenas neste navegador. Para uso da equipe em vários aparelhos, será preciso um servidor.</p>
       </div>
     </div>
+  <footer class="rodape-app">MULT PORTAS · GUIA INTERNO</footer>
   </section>
 </main>
 
